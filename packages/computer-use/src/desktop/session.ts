@@ -1,9 +1,10 @@
 import { randomUUID } from 'node:crypto'
+import { findApp, isGuarded, isTerminal, type InstalledApp } from './apps.ts'
 import { describe, isAct, parseCommand, type Act, type Command } from './command.ts'
-import { HelperError, ModelError, type AppWindow, type Box, type DesktopHelper, type GrantLevel, type GrantStore, type HelperEvent,
+import { EVERY_APP, HelperError, ModelError, type AppWindow, type Box, type DesktopHelper, type GrantLevel, type GrantStore, type HelperEvent,
   type Picture, type PictureChat, type PictureModel, type Provider, type StepLog, type StepOutcome } from './contracts.ts'
 import { buildPrompt } from './prompt.ts'
-import { assess, type AskLevel, type ElementInfo } from './risk.ts'
+import { assess, assessOpen, normalizeKeys, type AskLevel, type ElementInfo, type Risk } from './risk.ts'
 
 export const LIMITS = {
   totalMs: 30 * 60_000,
@@ -17,6 +18,10 @@ export const LIMITS = {
   badReplies: 3,
   /** Pictures stay in the model's conversation, so a long task starts a new one with the steps so far. */
   picturesPerChat: 40,
+  /** How long an app may take to show its first window. */
+  openMs: 12_000,
+  /** Turns in a row without an app the bot may see. */
+  blindTurns: 8,
 }
 export type Limits = typeof LIMITS
 
@@ -32,7 +37,8 @@ export type Phase =
   | 'done' | 'stopped' | 'failed'
 const ENDED: Phase[] = ['done', 'stopped', 'failed']
 
-export interface AppRequest { id: string; app: string; exe: string; provider: Provider }
+/** `guarded`: "All apps" does not include it, so the card does not offer that. */
+export interface AppRequest { id: string; app: string; exe: string; provider: Provider; guarded: boolean }
 export interface ApprovalRequest {
   id: string; app: string; summary: string; reason: string
   /** The text about to be typed, for the card only. It is never written to the log. */
@@ -95,6 +101,13 @@ export class DesktopSession {
   private readonly onceGrants = new Map<string, GrantLevel>()
   private readonly refusedApps = new Set<string>()
   private askAgainFor: string | null = null
+  /** The app the bot chose to work in: only then is the person asked for it. */
+  private wanted: string | null = null
+  private installed: InstalledApp[] | null = null
+  private readonly numbers = new Map<number, number>()
+  private toldWindows = ''
+  /** What the bot typed since its last Enter, in the terminal it typed it in. */
+  private line: { hwnd: number; text: string } | null = null
   private messages: string[] = []
   private feedback = ''
   private epoch = 0
@@ -173,6 +186,7 @@ export class DesktopSession {
     this.interruptions += 1
     this.mustResume = true
     this.paused = true
+    this.line = null
     clearTimeout(this.quietTimer)
   }
 
@@ -185,9 +199,10 @@ export class DesktopSession {
 
   stop(why = 'Stopped.'): void { this.finish('stopped', why) }
 
-  decideApp(id: string, decision: AppDecision, level: GrantLevel): boolean {
+  /** `everyApp`: the answer is for all apps, not only for this one. */
+  decideApp(id: string, decision: AppDecision, level: GrantLevel, everyApp = false): boolean {
     if (this.appRequest?.id !== id || !this.cardReady(decision !== 'not-now')) return false
-    this.settle({ decision, level })
+    this.settle({ decision, level, everyApp: everyApp && !this.appRequest.guarded })
     return true
   }
 
@@ -246,77 +261,190 @@ export class DesktopSession {
   // ── The loop ──────────────────────────────────────────────────────────
 
   private async loop(): Promise<void> {
+    let blind = 0
     for (let turn = 0; turn < this.limits.steps; turn += 1) {
-      await this.clear()
-      const window = await this.allowedWindow()
-      if (!window) return this.finish('done', this.message || 'There is no app here the bot may use.')
-      await this.clear()
-      const seen = this.interruptions
-      const picture = await this.guard(this.helper.capture(window.hwnd))
-      this.see(picture)
-      const command = await this.nextCommand(window, picture)
-      if (!command) continue
-      if (command.action === 'say') { this.message = command.text; this.note(command); this.changed(); continue }
-      if (command.action === 'done') { this.note(command); return this.finish('done', command.text) }
-      if (command.action === 'ask') {
-        this.question = command.text
-        await this.wait('question')
-        this.note(command)
-        continue
+      try {
+        await this.clear()
+        const { window, why } = await this.inFront()
+        await this.clear()
+        const seen = this.interruptions
+        const picture = window && await this.guard(this.helper.capture(window.hwnd))
+        if (picture) this.see(picture)
+        blind = picture ? 0 : blind + 1
+        if (blind > this.limits.blindTurns) return this.finish('failed', this.message || 'There is no app here the bot may use.')
+        const command = await this.nextCommand(window && picture ? { window, picture } : why)
+        if (!command) continue
+        if (command.action === 'say') { this.message = command.text; this.note(command); this.changed(); continue }
+        if (command.action === 'done') { this.note(command); return this.finish('done', command.text) }
+        if (command.action === 'ask') {
+          this.question = command.text
+          await this.wait('question')
+          this.note(command)
+          continue
+        }
+        if (seen !== this.interruptions) {
+          this.feedback = 'Your last command was not run, because the person used the computer. Look at the new picture.'
+          continue
+        }
+        if (command.action === 'open') { await this.open(command.app); continue }
+        if (command.action === 'switch') { await this.switchTo(command.window); continue }
+        if (command.action === 'look') { if (!window) await this.askForFront(); continue }
+        if (!window || !picture) { this.feedback = 'That was not run: you have no picture. Use open, switch or look first.'; continue }
+        if (command.action === 'point') { await this.show(command, picture); continue }
+        await this.perform(command, window, picture)
+      } catch (error) {
+        // A window that closes is often what the bot wanted.
+        if (!(error instanceof HelperError) || error.code !== 'window_gone') throw error
+        this.window = null
+        this.feedback = 'That window closed.'
       }
-      if (seen !== this.interruptions) {
-        this.feedback = 'Your last command was not run, because the person used the computer. Look at the new picture.'
-        continue
-      }
-      if (command.action === 'look') continue
-      if (command.action === 'point') { await this.show(command, picture); continue }
-      await this.perform(command, window, picture)
     }
     this.finish('stopped', `Stopped after ${this.limits.steps} steps.`)
   }
 
-  /** The app in front, once the person allowed it for this bot and this provider. */
-  private async allowedWindow(): Promise<AppWindow | null> {
+  /** The window in front when the bot may see it; otherwise why not, for the model. The person is asked only for an app the bot chose. */
+  private async inFront(): Promise<{ window: AppWindow | null; why: string }> {
     for (;;) {
-      const front = await this.guard(this.helper.foreground())
-      let window = front && !front.own ? front : this.window
-      if (window && this.refusedApps.has(window.exe)) {
+      let window = await this.guard(this.helper.foreground())
+      if (!window || window.own) return { window: null, why: 'No app is open.' }
+      if (this.refusedApps.has(window.exe) && this.window && !this.refusedApps.has(this.window.exe)) {
         window = this.window
-        if (window) await this.guard(this.helper.focus(window.hwnd))
-      }
-      if (!window) return null
-      if (window.elevated) throw new HelperError('elevated', `${window.app} runs as administrator, so Ghost Bot cannot use it.`)
-      if (this.askAgainFor !== window.exe && this.levelFor(window)) {
-        if (this.window?.hwnd !== window.hwnd) { this.window = window; this.place = null; this.pointer = null; this.changed() }
-        return window
+        await this.guard(this.helper.focus(window.hwnd))
       }
       const { exe, app } = window
-      const provider = this.model.provider
-      this.appRequest = { id: randomUUID(), app, exe, provider }
-      const reply = await this.wait('app') as { decision: AppDecision; level: GrantLevel } | 'model'
-      this.askAgainFor = null
-      // The model changed while the card was open: ask again with the new receiver's name.
-      if (reply === 'model' || provider !== this.model.provider) continue
-      if (reply.decision === 'not-now') {
-        if (!this.levelFor(window)) this.refusedApps.add(exe)
-        this.feedback = `The person did not allow ${app}. Go on without it, or finish and say what you could not do.`
-        this.message = `${app} was not allowed.`
-        continue
+      if (window.elevated) return { window: null, why: `${JSON.stringify(app)} is in front and runs as administrator, so you cannot use it.` }
+      if (this.refusedApps.has(exe)) return { window: null, why: `${JSON.stringify(app)} is in front and the person did not allow it.` }
+      if (this.askAgainFor !== exe && this.levelFor(window)) {
+        if (this.wanted === exe) this.wanted = null
+        if (this.window?.hwnd !== window.hwnd) { this.window = window; this.place = null; this.pointer = null; this.changed() }
+        return { window, why: '' }
       }
-      this.onceGrants.set(this.grantKey(exe), reply.level)
-      if (reply.decision === 'always') this.options.grants.save({ botId: this.options.botId, exe, provider }, app, reply.level)
+      if (this.askAgainFor !== exe && this.wanted !== exe) {
+        return { window: null, why: `${JSON.stringify(app)} is in front and you may not see it yet. If the task needs it, reply with look, and the person is asked. If it needs another app, use switch or open.` }
+      }
+      await this.askFor(window)
     }
   }
 
+  private async askForFront(): Promise<void> {
+    const front = await this.guard(this.helper.foreground())
+    if (!front || front.own || front.elevated || this.refusedApps.has(front.exe)) { this.feedback = 'That app cannot be used. Use another one, or finish.'; return }
+    this.wanted = front.exe
+  }
+
+  private async askFor({ exe, app }: AppWindow): Promise<void> {
+    const provider = this.model.provider
+    this.appRequest = { id: randomUUID(), app, exe, provider, guarded: isGuarded(exe) }
+    const reply = await this.wait('app') as { decision: AppDecision; level: GrantLevel; everyApp: boolean } | 'model'
+    this.askAgainFor = null
+    // The model changed while the card was open: ask again with the new receiver's name.
+    if (reply === 'model' || provider !== this.model.provider) { this.wanted = exe; return }
+    this.wanted = null
+    if (reply.decision === 'not-now') {
+      if (!this.allowed(exe)) this.refusedApps.add(exe)
+      this.feedback = `The person did not allow ${app}. Go on without it, or finish and say what you could not do.`
+      this.message = `${app} was not allowed.`
+      return
+    }
+    // This app's own answer comes first, so it has to change as well.
+    for (const each of reply.everyApp ? [EVERY_APP, exe] : [exe]) this.onceGrants.set(this.grantKey(each), reply.level)
+    if (reply.decision !== 'always') return
+    const key = { botId: this.options.botId, provider }
+    if (reply.everyApp) {
+      this.options.grants.save({ ...key, exe: EVERY_APP }, 'All apps', reply.level)
+      if (!this.options.grants.find({ ...key, exe })) return
+    }
+    this.options.grants.save({ ...key, exe }, app, reply.level)
+  }
+
+  // ── Going to another app ──────────────────────────────────────────────
+
+  private async open(name: string): Promise<void> {
+    if (this.model.most === 'look') { this.feedback = 'That was not run: you may only look. Ask the person to open it.'; return }
+    this.installed ??= await this.guard(this.helper.apps())
+    const app = findApp(name, this.installed)
+    if (!app) {
+      const names = this.installed.map(each => each.name).slice(0, 150)
+      this.feedback = `Not opened: no single app is called ${JSON.stringify(name)}. Use one of these names: ${names.map(each => JSON.stringify(each)).join(', ')}.`
+      return
+    }
+    const seen = this.interruptions
+    if (!await this.agreed(app.name, `Open ${app.name}`, `Opened ${app.name}`, assessOpen(app.name, this.options.askLevel ?? 'every'))) return
+    await this.clear()
+    if (seen !== this.interruptions) { this.feedback = 'That was not run, because the person used the computer.'; return }
+    const before = new Set((await this.guard(this.helper.windows())).map(window => window.hwnd))
+    const front = (await this.guard(this.helper.foreground()))?.hwnd
+    this.message = `Opening ${app.name}`
+    this.changed()
+    try { await this.guard(this.helper.open(app.id, this.epoch)) } catch (error) {
+      if (!(error instanceof HelperError)) throw error
+      if (error.code === 'stale_epoch' || error.code === 'user_active') this.mustResume = true
+      this.record(null, `Opened ${app.name}`, 'refused', error.message === error.code ? undefined : error.message)
+      this.feedback = `${app.name} did not open.`
+      return
+    }
+    const window = await this.newWindow(before, front)
+    this.record(window, `Opened ${app.name}`, 'done')
+    if (!window) { this.feedback = `${app.name} was opened, but no window came up yet.`; return }
+    this.wanted = window.exe
+    this.refusedApps.delete(window.exe)
+    this.line = isTerminal(window.exe) && !before.has(window.hwnd) ? { hwnd: window.hwnd, text: '' } : null
+    this.feedback = `${app.name} is open and in front.`
+  }
+
+  /** The window an app shows after it was opened: a new one, or an old one that Windows brought to the front. */
+  private async newWindow(before: Set<number>, front: number | undefined): Promise<AppWindow | null> {
+    for (const end = Date.now() + this.limits.openMs; Date.now() < end;) {
+      const fresh = (await this.guard(this.helper.windows())).find(window => !before.has(window.hwnd) && !window.own)
+      if (fresh) return await this.bring(fresh.hwnd) ? fresh : null
+      const now = await this.guard(this.helper.foreground())
+      if (now && !now.own && now.hwnd !== front) return now
+      await this.guard(new Promise(resolve => setTimeout(resolve, 100)))
+    }
+    return null
+  }
+
+  private async switchTo(number: number): Promise<void> {
+    const window = (await this.guard(this.helper.windows())).find(each => this.numbers.get(each.hwnd) === number)
+    if (!window || window.elevated) { this.feedback = 'That window cannot be used, or it closed.'; return }
+    if (this.refusedApps.has(window.exe)) { this.feedback = `The person did not allow ${window.app}.`; return }
+    const seen = this.interruptions
+    await this.clear()
+    if (seen !== this.interruptions || !await this.bring(window.hwnd)) { this.feedback = `${window.app} did not come to the front.`; return }
+    this.wanted = window.exe
+    this.record(window, `Went to ${window.app}`, 'done')
+    this.feedback = `${window.app} is in front.`
+  }
+
+  private async bring(hwnd: number): Promise<boolean> {
+    try { await this.guard(this.helper.focus(hwnd)); return true } catch (error) {
+      if (error instanceof HelperError) return false
+      throw error
+    }
+  }
+
+  /** Titles can hold private words, so only those of allowed apps go to the model. */
+  private async openWindows(): Promise<string> {
+    return (await this.guard(this.helper.windows())).filter(window => !window.own && !window.elevated && !this.refusedApps.has(window.exe)).slice(0, 30).map(window => {
+      const number = this.numbers.get(window.hwnd) ?? this.numbers.size + 1
+      this.numbers.set(window.hwnd, number)
+      return { number, line: `${number}: ${window.app}${this.levelFor(window) ? ` ${JSON.stringify(window.title.slice(0, 80))}` : ''}` }
+    }).sort((a, b) => a.number - b.number).map(each => each.line).join('\n')
+  }
+
   private grantKey(exe: string): string { return `${this.model.provider}\n${exe}` }
-  private levelFor(window: AppWindow): GrantLevel | null {
-    const level = this.onceGrants.get(this.grantKey(window.exe))
-      ?? this.options.grants.find({ botId: this.options.botId, exe: window.exe, provider: this.model.provider })
+  private levelFor(window: AppWindow): GrantLevel | null { return this.allowed(window.exe) }
+  /** What was said about this app itself comes before "All apps". */
+  private allowed(exe: string): GrantLevel | null {
+    const said = (key: string) => this.onceGrants.get(this.grantKey(key)) ?? this.options.grants.find({ botId: this.options.botId, exe: key, provider: this.model.provider })
+    const level = said(exe) ?? (isGuarded(exe) ? null : said(EVERY_APP))
     return level === 'act' && this.model.most === 'look' ? 'look' : level
   }
 
-  private async nextCommand(window: AppWindow, picture: Picture): Promise<Command | null> {
+  private async nextCommand(view: { window: AppWindow; picture: Picture } | string): Promise<Command | null> {
     const model = this.model
+    const picture = typeof view === 'string' ? null : view.picture
+    const windows = await this.openWindows()
     let correction = ''
     for (let bad = 0; ; ) {
       try {
@@ -334,15 +462,18 @@ export class DesktopSession {
         }
         const messages = this.messages.splice(0)
         const prompt = buildPrompt({ first, task: this.options.task, history: this.steps.slice(-60).map(step => `${step.summary} (${step.outcome})`),
-          feedback: correction || this.feedback, messages, app: window.app, level: this.levelFor(window) ?? 'look', coords: model.coords, size: picture })
+          feedback: correction || this.feedback, messages,
+          windows: first || windows !== this.toldWindows ? windows || 'none' : '',
+          view: typeof view === 'string' ? view : { app: view.window.app, level: this.levelFor(view.window) ?? 'look', coords: model.coords, size: view.picture } })
         this.chatPictures += 1
-        const reply = await this.guard(this.chat.ask(prompt, picture.png, this.abort.signal)).catch(error => {
+        const reply = await this.guard(this.chat.ask(prompt, picture?.png ?? null, this.abort.signal)).catch(error => {
           this.messages.unshift(...messages)
           throw error
         })
         if (model !== this.model) return null
         this.feedback = ''
-        const parsed = parseCommand(reply, model.coords, picture)
+        this.toldWindows = windows
+        const parsed = parseCommand(reply, model.coords, picture ?? { width: 1, height: 1 })
         if (parsed.ok) return parsed.command
         bad += 1
         correction = parsed.reason
@@ -358,6 +489,24 @@ export class DesktopSession {
     }
   }
 
+  /** Asks the person when the step needs it. False: it is not to be run, and the model is told why. */
+  private async agreed(app: string, summary: string, record: string, risk: Risk): Promise<boolean> {
+    if (risk.level === 'free') return true
+    this.approval = { id: randomUUID(), app, summary, reason: risk.reason, allow: risk.level === 'ask', ...(risk.level === 'ask' && risk.text ? { text: risk.text } : {}) }
+    const decision = await this.wait('approval') as StepDecision
+    if (decision === 'allow-once') return true
+    if (decision === 'self') {
+      this.message = 'Your turn. Press Continue when you are done.'
+      this.hold()
+      this.set('paused')
+      this.feedback = 'The person did that step themselves. Look at the new picture.'
+      return false
+    }
+    this.record(this.window, record, 'refused', 'You said no')
+    this.feedback = 'The person said no to that step. Do not try it again. Find another way, or finish.'
+    return false
+  }
+
   private async perform(act: Act, window: AppWindow, picture: Picture): Promise<void> {
     if (this.levelFor(window) !== 'act') {
       this.feedback = 'That was not run: you may only look at this app. Use point to show the person what to press.'
@@ -368,25 +517,13 @@ export class DesktopSession {
     const inspect = () => this.guard(this.helper.inspect(window.hwnd, 'x' in act ? { x: act.x, y: act.y } : undefined))
       .catch(error => { if (error instanceof Ended) throw error; return null })
     const element: ElementInfo | null = await inspect()
-    const risk = assess(act, element, this.options.askLevel ?? 'every')
+    const risk = assess(act, element, this.options.askLevel ?? 'every',
+      { exe: window.exe, line: this.line?.hwnd === window.hwnd ? this.line.text : null })
     if (risk.level === 'refuse') { this.feedback = `That was not run. ${risk.reason}`; return }
     const seen = this.interruptions
     if (risk.level !== 'free') {
-      this.approval = { id: randomUUID(), app: window.app, summary: this.plan(act), reason: risk.reason, allow: risk.level === 'ask',
-        ...(act.action === 'type' && risk.level === 'ask' ? { text: act.text } : {}) }
-      const decision = await this.wait('approval') as StepDecision
-      if (decision === 'self') {
-        this.message = 'Your turn. Press Continue when you are done.'
-        this.hold()
-        this.set('paused')
-        this.feedback = 'The person did that step themselves. Look at the new picture.'
-        return
-      }
-      if (decision !== 'allow-once') {
-        this.record(window, describe(act), 'refused', 'You said no')
-        this.feedback = 'The person said no to that step. Do not try it again. Find another way, or finish.'
-        return
-      }
+      const shown: Risk = risk.level === 'ask' && act.action === 'type' && !risk.text ? { ...risk, text: act.text } : risk
+      if (!await this.agreed(window.app, this.plan(act), describe(act), shown)) return
       // The button was pressed in Ghost Bot's own window, so the app needs the keyboard back.
       await this.guard(this.helper.focus(window.hwnd))
       if (act.action === 'type' || act.action === 'key') {
@@ -416,6 +553,7 @@ export class DesktopSession {
       // Not raced against Stop: the log must say whether this one ran.
       await this.helper.act(act, picture, this.epoch)
       settle('done')
+      this.follow(act, window)
       this.feedback = `Ran: ${describe(act)}. Check it in the new picture.`
     } catch (error) {
       const code = error instanceof HelperError ? error.code : 'uncertain'
@@ -426,6 +564,7 @@ export class DesktopSession {
       if (code === 'partial') {
         settle('done', 'Stopped partway')
         this.mustResume = true
+        this.line = null
         this.feedback = `Only part of this ran: ${describe(act)}. Look at the new picture and do not repeat what is already there.`
         return
       }
@@ -437,6 +576,14 @@ export class DesktopSession {
           : code === 'bad_request' ? 'That was not run: the command could not be carried out.'
             : 'That was not run, because the person used the computer. Look at the new picture.'
     }
+  }
+
+  /** Keeps track of what stands on the terminal's line, to know what Enter would run. */
+  private follow(act: Act, { hwnd, exe }: AppWindow): void {
+    if (!isTerminal(exe) || act.action === 'scroll') return
+    const before = this.line?.hwnd === hwnd ? this.line.text : null
+    const ran = act.action === 'key' ? ['enter', 'shift+enter'].includes(normalizeKeys(act.keys) ?? '') : act.action === 'type' && /[\r\n]$/.test(act.text)
+    this.line = ran ? { hwnd, text: '' } : act.action === 'type' && before !== null && !/[\r\n]/.test(act.text) ? { hwnd, text: before + act.text } : null
   }
 
   private async show(command: Extract<Command, { action: 'point' }>, picture: Picture): Promise<void> {

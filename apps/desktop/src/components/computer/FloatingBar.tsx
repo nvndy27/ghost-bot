@@ -40,6 +40,7 @@ export function FloatingBar({ bridge }: { bridge: FloatingBarBridge }) {
   const [menu, setMenu] = useState<'bot' | 'model' | null>(null)
   const [text, setText] = useState('')
   const [level, setLevel] = useState<DesktopLevel>('act')
+  const [everyApp, setEveryApp] = useState(false)
   const [problem, setProblem] = useState('')
   const [starting, setStarting] = useState(false)
   const root = useRef<HTMLDivElement>(null)
@@ -92,7 +93,7 @@ export function FloatingBar({ bridge }: { bridge: FloatingBarBridge }) {
 
   const card = shown?.appRequest?.id ?? shown?.approval?.id
   const ready = useReady(card)
-  useEffect(() => setLevel(shown?.model.most ?? 'act'), [card])
+  useEffect(() => { setLevel(shown?.model.most ?? 'act'); setEveryApp(false) }, [card])
 
   const send = (command: DesktopCommand) => {
     setProblem('')
@@ -145,11 +146,12 @@ export function FloatingBar({ bridge }: { bridge: FloatingBarBridge }) {
     if (!shown) return composer(`Ask ${name} to do something on this computer`)
     const { phase, appRequest, approval, message } = shown
     if (phase === 'app' && appRequest) {
-      const answer = (decision: 'not-now' | 'once' | 'always') => () => send({ sessionId, command: 'app', requestId: appRequest.id, decision, level })
+      const answer = (decision: 'not-now' | 'once' | 'always') => () => send({ sessionId, command: 'app', requestId: appRequest.id, decision, level, ...(everyApp ? { everyApp } : {}) })
       return <>
         {head(<ShieldCheck {...icon} className="gb-computer-warn" />, `Let ${name} use ${appRequest.app}?`, stop, false)}
-        <p>{PROVIDERS[appRequest.provider].name} gets pictures of this window while {name} works. Nothing else on your screen is sent.</p>
+        <p>{PROVIDERS[appRequest.provider].name} gets pictures of {everyApp ? `the app ${name} works in` : 'this window'} while {name} works, and the names of open apps. {everyApp ? 'Password managers and Windows security still ask.' : 'Nothing else on your screen is sent.'}</p>
         <div className="gb-computer-answers">
+          {!appRequest.guarded && <Segments label="Which apps" value={everyApp ? 'all' : 'this'} onChange={next => setEveryApp(next === 'all')} options={[['this', 'Only this app'], ['all', 'All apps']]} />}
           {shown.model.most === 'act' ? <Segments label="What the bot may do" value={level} onChange={setLevel} options={[['act', 'Click and type'], ['look', 'Look only']]} /> : <small>Look only</small>}
           <span className="gb-computer-actions"><button type="button" className="gb-btn" onClick={answer('not-now')}>Not now</button>
             <button type="button" className="gb-btn" disabled={!ready} onClick={answer('once')}>Only this time</button>

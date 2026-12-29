@@ -17,7 +17,9 @@ export type StartDesktop = z.infer<typeof StartDesktopSchema>
 export const DesktopCommandSchema = z.discriminatedUnion('command', [
   z.strictObject({ sessionId: id, command: z.enum(['pause', 'resume', 'stop', 'next', 'take-over']) }),
   z.strictObject({ sessionId: id, command: z.literal('tell'), text: z.string().trim().min(1).max(4000) }),
-  z.strictObject({ sessionId: id, command: z.literal('app'), requestId: id, decision: z.enum(['not-now', 'once', 'always']), level }),
+  z.strictObject({ sessionId: id, command: z.literal('app'), requestId: id, decision: z.enum(['not-now', 'once', 'always']), level,
+    /** The answer is for every app, except the guarded ones. */
+    everyApp: z.boolean().optional() }),
   z.strictObject({ sessionId: id, command: z.literal('step'), requestId: id, decision: z.enum(['allow-once', 'deny', 'self']) }),
   /** Goes on with another model. The task stays the bot's. */
   z.strictObject({ sessionId: id, command: z.literal('model'), model: modelRef }),
@@ -40,7 +42,9 @@ export const DesktopSessionSchema = z.object({
   /** On the screen, in its own pixels. */
   window: box.nullable(), pointer: point.nullable(),
   message: z.string(),
-  appRequest: z.object({ id, app: z.string(), exe: z.string(), provider: DesktopProviderSchema }).nullable(),
+  appRequest: z.object({ id, app: z.string(), exe: z.string(), provider: DesktopProviderSchema,
+    /** A password manager or a part of Windows' security: always asked about by itself. */
+    guarded: z.boolean() }).nullable(),
   approval: z.object({ id, app: z.string(), summary: z.string(), reason: z.string(), text: z.string().optional(), allow: z.boolean() }).nullable(),
   question: z.string().nullable(),
   guide: box.extend({ text: z.string() }).nullable(),

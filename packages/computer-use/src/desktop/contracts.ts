@@ -1,3 +1,4 @@
+import type { InstalledApp } from './apps.ts'
 import type { Act } from './command.ts'
 import type { ElementInfo } from './risk.ts'
 
@@ -32,7 +33,13 @@ export type HelperEvent =
 /** The separate program that captures, clicks and stops. Every act carries the epoch it was decided in. */
 export interface DesktopHelper {
   foreground(): Promise<AppWindow | null>
+  /** Every app window from front to back, also the minimized ones, without Ghost Bot's own. */
+  windows(): Promise<AppWindow[]>
   focus(hwnd: number): Promise<void>
+  /** What the Start menu has. */
+  apps(): Promise<InstalledApp[]>
+  /** Starts one of those; its window comes later. Bound to the epoch like an act. */
+  open(id: string, epoch: number): Promise<void>
   capture(hwnd: number): Promise<Picture>
   /** The control at a picture point, or the focused control without one. */
   inspect(hwnd: number, at?: { x: number; y: number }): Promise<ElementInfo | null>
@@ -53,7 +60,8 @@ export class ModelError extends Error {
 }
 /** One open connection that remembers the pictures it was sent. */
 export interface PictureChat {
-  ask(text: string, png: Buffer, signal?: AbortSignal): Promise<string>
+  /** Null: words only, because the app in front is not allowed yet. */
+  ask(text: string, png: Buffer | null, signal?: AbortSignal): Promise<string>
   close(): Promise<void>
 }
 export interface PictureModel {
@@ -69,6 +77,8 @@ export interface PictureModel {
 /** `look`: the bot sees the app and points. `act`: it also clicks and types. */
 export type GrantLevel = 'look' | 'act'
 export interface GrantKey { botId: string; exe: string; provider: Provider }
+/** In place of a program: every app, except the guarded ones. */
+export const EVERY_APP = '*'
 export interface GrantStore {
   find(key: GrantKey): GrantLevel | null
   save(key: GrantKey, app: string, level: GrantLevel): void

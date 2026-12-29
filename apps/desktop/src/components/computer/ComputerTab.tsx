@@ -57,7 +57,7 @@ export function ComputerTab({ bots, onBrowser }: { bots: readonly WorkspaceBot[]
 
   const why = status.bots.find(each => each.botId === bot?.id)?.problem
   return <div className="gb-panel-body gb-computer-tab">
-    <header className="gb-panel-title"><h1>Use this computer</h1><p>{bot ? `${bot.name} works in your apps while you watch.` : 'Choose a bot first.'}</p></header>
+    <header className="gb-panel-title"><h1>Use this computer</h1><p>{bot ? `${bot.name} opens your apps and works in them while you watch.` : 'Choose a bot first.'}</p></header>
     <button type="button" className="gb-btn-primary" disabled={!bot || Boolean(why)} onClick={() => { setProblem(''); bridge!.openBar(bot!.id).catch(failed) }}>Start</button>
     {why && <p className="gb-computer-hint">{why}</p>}
     <p className="gb-computer-hint"><Keyboard size={14} aria-hidden="true" />Ctrl Alt G starts it from any app</p>
@@ -67,9 +67,9 @@ export function ComputerTab({ bots, onBrowser }: { bots: readonly WorkspaceBot[]
         <small>{grant.level === 'act' ? 'Click and type' : 'Look only'}</small>
         <IconButton label={`Remove ${grant.app} for ${PROVIDERS[grant.provider].name}`} title="Remove. It asks again next time" onClick={() => {
           bridge!.revoke({ botId: grant.botId, exe: grant.exe, provider: grant.provider }).then(read).catch(failed) }}><X size={14} aria-hidden="true" /></IconButton></div>)}
-      <p className="gb-computer-hint">{grants.length ? 'Other apps ask the first time.' : 'Every app asks the first time.'}</p></section>
+      <p className="gb-computer-hint">{grants.some(grant => grant.exe === '*') ? 'Password managers and Windows security still ask.' : grants.length ? 'Other apps ask the first time.' : 'Every app asks the first time.'}</p></section>
     <section><h2>Ask me before</h2>
-      <p className="gb-computer-hint">{bot?.permission === 'auto' || bot?.permission === 'full-access' ? 'Risky actions only, as this bot\'s permission says.' : 'Every action, as this bot\'s permission says.'} Sending, deleting, paying, signing in and installing always ask.</p></section>
+      <p className="gb-computer-hint">{bot?.permission === 'auto' || bot?.permission === 'full-access' ? 'Risky actions only, as this bot\'s permission says.' : 'Every action, as this bot\'s permission says.'} Sending, deleting, paying, signing in, installing, Windows settings and commands that change something always ask.</p></section>
     <label className="gb-computer-switch">Show short notes on screen<Switch label="Show short notes on screen" checked={notes} onChange={next => { setNotes(next); keepNotes(next); bridge!.showNotes(next).catch(failed) }} /></label>
     {past.length > 0 && <section><h2>Earlier</h2>{past.map(each => <div key={each.id}>
       <button type="button" className="gb-list-row gb-list-row--sm" aria-expanded={open === each.id} title={each.task} onClick={() => setOpen(open === each.id ? null : each.id)}>

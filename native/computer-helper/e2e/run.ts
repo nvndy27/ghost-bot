@@ -7,7 +7,7 @@ import { createServer, type AddressInfo, type Socket } from 'node:net'
 import { join, resolve } from 'node:path'
 import { createInterface } from 'node:readline'
 import { inflateSync } from 'node:zlib'
-import { DesktopSession, HelperClient, HelperError, type AppWindow, type Command, type Picture } from '../../../packages/computer-use/src/desktop/index.ts'
+import { DesktopSession, findApp, HelperClient, HelperError, type AppWindow, type Command, type Picture } from '../../../packages/computer-use/src/desktop/index.ts'
 
 const electron = createRequire(resolve('apps/desktop/package.json'))('electron') as string
 const shots = process.env.GHOST_SHOTS
@@ -212,7 +212,7 @@ await check('a whole task: clicks, types and finishes through DesktopSession', a
   ]
   const outcomes: string[] = []
   const session = new DesktopSession({ botId: 'b', task: 't', helper, askLevel: 'risky',
-    model: { provider: 'claude', modelId: 'script', label: 'Script', coords: 'pixel', open: async () => ({ close: async () => {}, ask: async (_text, png) => JSON.stringify(script.shift()!(png)) }) },
+    model: { provider: 'claude', modelId: 'script', label: 'Script', coords: 'pixel', open: async () => ({ close: async () => {}, ask: async (_text, png) => JSON.stringify(script.shift()!(png!)) }) },
     grants: { find: () => 'act', save: () => {} }, steps: { start: s => { outcomes.push(s); return s }, finish: (_id, o, note) => { outcomes.push(o + (note ? `:${note}` : '')) } } })
   await session.run()
   assert.equal(session.view().phase, 'done', `${session.view().message} ${outcomes.join(' | ')}`)
@@ -225,6 +225,32 @@ await check('a minimized or closed window gives an error, not an old picture', a
   assert.equal(await code(helper.capture(window.hwnd)), 'failed')
   await helper.focus(window.hwnd); await wait(300)
   await helper.capture(window.hwnd)
+})
+
+await check('lists a minimized window, and opens an app from the Start menu in front', async () => {
+  await target.ask('minimize', 'minimized'); await wait(400)
+  assert.ok((await helper.windows()).some(w => w.hwnd === window.hwnd), 'minimized window listed')
+  const apps = await helper.apps()
+  facts.startMenuApps = apps.map(app => app.name)
+  assert.equal(await code(helper.open('C:\\Windows\\System32\\calc.exe', epoch = await helper.resume())), 'bad_request')
+  const outcomes: string[] = []
+  const prompts: string[] = []
+  const name = ['Notepad', 'Command Prompt', 'Windows PowerShell'].find(each => findApp(each, apps))!
+  const script: object[] = [{ action: 'open', app: name }, { action: 'look' }, { action: 'done', text: 'Open.' }]
+  let pictures = 0
+  const session = new DesktopSession({ botId: 'b', task: 't', helper, askLevel: 'risky',
+    model: { provider: 'claude', modelId: 'script', label: 'Script', coords: 'pixel', open: async () => ({ close: async () => {}, ask: async (text, png) => { prompts.push(text); if (png) pictures += 1; return JSON.stringify(script.shift()!) } }) },
+    grants: { find: ({ exe }) => exe === '*' ? 'act' : null, save: () => {} }, steps: { start: s => { outcomes.push(s); return s }, finish: (_id, o, note) => { outcomes.push(o + (note ? `:${note}` : '')) } } })
+  const t = performance.now()
+  await session.run()
+  facts.opened = { name, app: session.view().app, ms: Math.round(performance.now() - t), outcomes }
+  assert.equal(session.view().phase, 'done', `${session.view().message} ${outcomes.join(' | ')}`)
+  assert.match(prompts[1]!, /is open and in front/)
+  assert.ok(pictures >= 1)
+  const front = await helper.foreground()
+  assert.equal(front?.app, session.view().app)
+  if (front && front.hwnd !== window.hwnd) { save('opened', await helper.capture(front.hwnd)); try { process.kill(front.pid) } catch { /* shared host */ } }
+  await helper.focus(window.hwnd); await wait(300)
 })
 
 await check('lets go and leaves within a second when Ghost Bot is gone', async () => {

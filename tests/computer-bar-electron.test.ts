@@ -45,12 +45,20 @@ async function checkBar(page: Page) {
   await shot(page, 'computer-bar-working')
 
   // An app: nothing is allowed at once or by Enter.
-  await session(page, { phase: 'app', appRequest: { id: 'a1', app: 'Ghost Notes', exe: 'n.exe', provider: 'claude' } })
+  await session(page, { phase: 'app', appRequest: { id: 'a1', app: 'Ghost Notes', exe: 'n.exe', provider: 'claude', guarded: false } })
   await page.keyboard.press('Enter')
   assert.equal(await button('Always allow').isDisabled(), true)
   await bar.getByRole('button', { name: 'Look only' }).click()
   await button('Always allow').click()
   assert.deepEqual(await asked(page), [{ sessionId: 's', command: 'app', requestId: 'a1', decision: 'always', level: 'look' }])
+  await session(page, { phase: 'app', appRequest: { id: 'a2', app: 'Ghost Notes', exe: 'n.exe', provider: 'claude', guarded: false } })
+  assert.equal(await bar.getByRole('button', { name: 'Only this app' }).getAttribute('aria-pressed'), 'true', 'each card starts with one app')
+  await bar.getByRole('button', { name: 'All apps' }).click()
+  await shot(page, 'computer-bar-all-apps')
+  await button('Only this time').click()
+  assert.deepEqual(await asked(page), [{ sessionId: 's', command: 'app', requestId: 'a2', decision: 'once', level: 'act', everyApp: true }])
+  await session(page, { phase: 'app', appRequest: { id: 'a3', app: 'KeePassXC', exe: 'k.exe', provider: 'claude', guarded: true } })
+  assert.equal(await bar.getByRole('button', { name: 'All apps' }).count(), 0)
   await shot(page, 'computer-bar-app')
 
   // A step that may never be allowed has no Allow.

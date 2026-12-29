@@ -1,3 +1,4 @@
+export * from './apps.ts'
 export * from './command.ts'
 export * from './contracts.ts'
 export * from './risk.ts'

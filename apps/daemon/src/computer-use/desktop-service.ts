@@ -165,7 +165,7 @@ export class DesktopControlService {
       case 'next': session.next(); return true
       case 'take-over': session.takeOver(); return true
       case 'tell': session.tell(input.text); return true
-      case 'app': return session.decideApp(input.requestId, input.decision, input.level)
+      case 'app': return session.decideApp(input.requestId, input.decision, input.level, input.everyApp)
       case 'step': return session.decide(input.requestId, input.decision)
       case 'model': session.useModel(this.modelFor(chosen(input.model), this.bot(session.view().botId))); return true
     }

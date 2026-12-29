@@ -1,6 +1,7 @@
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
 import { createInterface } from 'node:readline'
 import { z } from 'zod'
+import type { InstalledApp } from './apps.ts'
 import type { Act } from './command.ts'
 import { HelperError, type AppWindow, type DesktopHelper, type HelperErrorCode, type HelperEvent, type Picture } from './contracts.ts'
 import { normalizeKeys, type ElementInfo } from './risk.ts'
@@ -11,6 +12,7 @@ const STEP_MS = 10_000
 
 const Window = z.object({ hwnd: z.number().int(), pid: z.number().int(), exe: z.string().min(1), app: z.string(), title: z.string(),
   elevated: z.boolean(), own: z.boolean() })
+const App = z.object({ id: z.string().min(1).max(1000), name: z.string().min(1).max(200) })
 const Shot = z.object({ id: z.number().int(), hwnd: z.number().int(), width: z.number().int().positive(), height: z.number().int().positive(), png: z.string(),
   screen: z.object({ x: z.number(), y: z.number(), width: z.number().positive(), height: z.number().positive() }) })
 const Control = z.object({ name: z.string(), role: z.string(), password: z.boolean() })
@@ -21,6 +23,9 @@ const Event = z.discriminatedUnion('event', [
   z.object({ event: z.literal('locked') }),
 ])
 const CODES: HelperErrorCode[] = ['stale_epoch', 'user_active', 'wrong_window', 'own_window', 'elevated', 'changed', 'window_gone', 'bad_request', 'partial', 'failed']
+
+/** An app the bot opens gets the helper's own environment, and these would change what it does or tell it too much. */
+const ownEnv = () => Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^(?:ELECTRON_|GHOST_|NODE_|npm_|CHROME_|VITE_)/i.test(name)))
 
 interface Waiting { act: boolean; resolve: (value: unknown) => void; reject: (error: Error) => void; timer: ReturnType<typeof setTimeout> }
 
@@ -46,7 +51,7 @@ export class HelperClient implements DesktopHelper {
   private constructor(options: HelperOptions) {
     this.edge = options.pictureEdge ?? PICTURE_EDGE
     this.child = spawn(options.command, [...(options.args ?? []), ...options.ownPids.flatMap(pid => ['--own-pid', String(pid)])],
-      { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true })
+      { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true, env: ownEnv() })
     this.child.stdin.on('error', () => {})
     this.child.stderr.resume()
   }
@@ -123,6 +128,8 @@ export class HelperClient implements DesktopHelper {
   foreground(): Promise<AppWindow | null> { return this.ask(Window.nullable(), 'foreground') }
   windows(): Promise<AppWindow[]> { return this.ask(z.array(Window), 'windows') }
   async focus(hwnd: number): Promise<void> { await this.request('focus', { hwnd }) }
+  apps(): Promise<InstalledApp[]> { return this.ask(z.array(App), 'apps') }
+  async open(id: string, epoch: number): Promise<void> { await this.request('open', { app: id, epoch }, 20_000) }
   async capture(hwnd: number): Promise<Picture> {
     const shot = await this.ask(Shot, 'capture', { hwnd, longest: this.edge })
     this.latest = { ...shot, png: Buffer.from(shot.png, 'base64') }

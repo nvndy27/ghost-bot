@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { DesktopSession, HelperError, ModelError, assess, looksLikeCard, normalizeKeys, parseCommand, type Act, type AppWindow,
+import { DesktopSession, HelperError, ModelError, assess, looksLikeCard, onlyShows, normalizeKeys, parseCommand, type Act, type AppWindow,
   type DesktopHelper, type ElementInfo, type GrantLevel, type HelperEvent, type PictureModel, type SessionOptions } from '../src/desktop/index.ts'
 
 const size = { width: 1280, height: 800 }
@@ -49,7 +49,9 @@ test('Passwords, codes and cards are never typed; system keys are refused', () =
 })
 
 const notes: AppWindow = { hwnd: 1, pid: 10, exe: 'c:\\notes.exe', app: 'Notes', title: 'n', elevated: false, own: false }
-const mail: AppWindow = { ...notes, hwnd: 2, pid: 20, exe: 'c:\\mail.exe', app: 'Mail' }
+const mail: AppWindow = { ...notes, hwnd: 2, pid: 20, exe: 'c:\\mail.exe', app: 'Mail', title: 'Letter to the doctor' }
+const terminal: AppWindow = { ...notes, hwnd: 3, pid: 30, exe: 'c:\\windowsterminal.exe', app: 'WindowsTerminal' }
+const vault: AppWindow = { ...notes, hwnd: 4, pid: 40, exe: 'c:\\keepassxc.exe', app: 'KeePassXC' }
 
 class FakeHelper implements DesktopHelper {
   front: AppWindow | null = notes
@@ -62,7 +64,22 @@ class FakeHelper implements DesktopHelper {
   private listeners = new Set<(event: HelperEvent) => void>()
   pictures = 0
   async foreground() { return this.front }
-  async focus(hwnd: number) { this.front = hwnd === 1 ? notes : mail }
+  others: AppWindow[] = []
+  opened: string[] = []
+  async windows() { return [...(this.front ? [this.front] : []), ...this.others] }
+  async apps() { return [{ id: 'mail', name: 'Mail' }, { id: 'wt', name: 'Terminal' }, { id: 'un', name: 'Uninstall Mail' }] }
+  async open(id: string, epoch: number) {
+    if (epoch !== this.epoch) throw new HelperError('stale_epoch')
+    this.opened.push(id)
+    if (this.front) this.others.push(this.front)
+    this.front = id === 'wt' ? terminal : mail
+  }
+  async focus(hwnd: number) {
+    const next = [notes, mail, terminal, vault].find(each => each.hwnd === hwnd)!
+    if (this.front && this.front.hwnd !== hwnd) this.others.push(this.front)
+    this.others = this.others.filter(each => each.hwnd !== hwnd)
+    this.front = next
+  }
   async capture(hwnd: number) { this.pictures += 1; return { id: this.pictures, hwnd, ...size, screen: { x: 100, y: 50, width: size.width * 2, height: size.height * 2 }, png: Buffer.from('png') } }
   async inspect() { return this.element }
   async act(command: Act, _picture: unknown, epoch: number) {
@@ -112,6 +129,7 @@ async function until(check: () => boolean, what = 'condition') {
   assert.fail(`Never happened: ${what}`)
 }
 const click = { action: 'click', x: 5, y: 5, target: 'Bold', risky: false }
+const look = { action: 'look' }
 const done = { action: 'done', text: 'It is bold.' }
 
 test('Clicks, looks again and finishes, on one connection', async () => {
@@ -129,7 +147,7 @@ test('Clicks, looks again and finishes, on one connection', async () => {
 })
 
 test('A new app is asked about before its picture is taken', async () => {
-  const s = setup([done], { grant: null })
+  const s = setup([look, done], { grant: null })
   const run = s.session.run()
   await until(() => s.session.view().phase === 'app')
   assert.equal(s.helper.pictures, 0)
@@ -143,23 +161,24 @@ test('A new app is asked about before its picture is taken', async () => {
 })
 
 test('Always allow is saved for the bot, the app and the provider; Not now ends without a picture', async () => {
-  const s = setup([done], { grant: null })
+  const s = setup([look, done], { grant: null })
   const run = s.session.run()
   await until(() => s.session.view().phase === 'app')
   s.session.decideApp(s.session.view().appRequest!.id, 'always', 'act')
   await run
   assert.deepEqual(s.saved, [[{ botId: 'bot', exe: notes.exe, provider: 'claude' }, 'Notes', 'act']])
-  const no = setup([done], { grant: null })
+  const no = setup([look, { ...done, text: 'I may not use Notes.' }], { grant: null })
   const noRun = no.session.run()
   await until(() => no.session.view().phase === 'app')
   no.session.decideApp(no.session.view().appRequest!.id, 'not-now', 'look')
   await noRun
   assert.equal(no.helper.pictures, 0)
-  assert.equal(no.session.view().message, 'Notes was not allowed.')
+  assert.ok(no.prompts[1]!.includes('did not allow Notes'))
+  assert.equal(no.session.view().message, 'I may not use Notes.')
 })
 
 test('An app that comes up in front is asked about, and saying no goes back to the first one', async () => {
-  const s = setup([() => { s.helper.front = mail; return { action: 'look' } }, done])
+  const s = setup([() => { s.helper.front = mail; return look }, look, done])
   const run = s.session.run()
   await until(() => s.session.view().phase === 'app')
   assert.equal(s.session.view().appRequest!.app, 'Mail')
@@ -167,7 +186,7 @@ test('An app that comes up in front is asked about, and saying no goes back to t
   s.session.decideApp(s.session.view().appRequest!.id, 'not-now', 'look')
   await run
   assert.equal(s.helper.front, notes)
-  assert.ok(s.prompts[1]!.includes('did not allow Mail'))
+  assert.ok(s.prompts[2]!.includes('did not allow Mail'))
 })
 
 test('Look only never clicks', async () => {
@@ -296,12 +315,12 @@ test('Out of quota: another provider goes on with the steps, and is asked about 
   const run = s.session.run()
   await until(() => s.session.view().phase === 'blocked')
   assert.equal(s.session.view().message, 'Claude has no usage left.')
-  s.session.useModel(s.model('codex', [done]))
+  s.session.useModel(s.model('codex', [look, done]))
   await until(() => s.session.view().phase === 'app')
   assert.equal(s.session.view().appRequest!.provider, 'codex')
   s.session.decideApp(s.session.view().appRequest!.id, 'once', 'act')
   await run
-  assert.ok(s.prompts.at(-1)!.includes('Clicked “Bold”') && s.prompts.at(-1)!.includes('Make it bold'))
+  assert.ok(s.prompts.at(-2)!.includes('Clicked “Bold”') && s.prompts.at(-2)!.includes('Make it bold'))
 })
 
 test('Three replies in the wrong form block the session instead of looping', async () => {
@@ -342,10 +361,103 @@ test('Stops by itself at the time limit, and refuses an app that runs as adminis
   const slow = setup([() => new Promise<object>(() => {})], { limits: { totalMs: 30 } })
   await slow.session.run()
   assert.equal(slow.session.view().phase, 'stopped')
-  const admin = setup([done])
+  const admin = setup([look, done])
   admin.helper.front = { ...notes, elevated: true }
   await admin.session.run()
-  assert.equal(admin.session.view().phase, 'failed')
-  assert.match(admin.session.view().message, /administrator/)
+  assert.match(admin.prompts[0]!, /administrator/)
   assert.equal(admin.helper.pictures, 0)
+  const stuck = setup(Array.from({ length: 30 }, () => look), { limits: { blindTurns: 3 } })
+  stuck.helper.front = null
+  await stuck.session.run()
+  assert.equal(stuck.session.view().phase, 'failed')
+  assert.equal(stuck.prompts.length, 3)
+})
+
+test('Opens the app it needs, brings it to the front, and asks for that app only', async () => {
+  const s = setup([{ action: 'open', app: 'mail' }, look, done], { grant: null })
+  const run = s.session.run()
+  await until(() => s.session.view().phase === 'app')
+  assert.deepEqual([s.helper.opened, s.session.view().appRequest!.app, s.helper.pictures], [['mail'], 'Mail', 0])
+  s.session.decideApp(s.session.view().appRequest!.id, 'once', 'act')
+  await run
+  assert.equal(s.helper.front, mail)
+  assert.ok(s.prompts[1]!.includes('Mail is open and in front'))
+  assert.deepEqual(s.session.view().steps.map(step => step.summary).slice(0, 1), ['Opened Mail'])
+})
+
+test('All apps: goes between apps without a card, but never into a password manager', async () => {
+  const s = setup([look, { action: 'open', app: 'Mail' }, { action: 'switch', window: 1 }, click, { action: 'switch', window: 2 }, done], { grant: null })
+  s.helper.others = [vault]
+  const run = s.session.run()
+  await until(() => s.session.view().phase === 'app')
+  s.session.decideApp(s.session.view().appRequest!.id, 'always', 'act', true)
+  await until(() => s.session.view().phase === 'app' && s.helper.acts.length === 1)
+  assert.deepEqual(s.saved.map(each => (each as [{ exe: string }])[0].exe), ['*'])
+  const { appRequest } = s.session.view()
+  assert.deepEqual([appRequest!.app, appRequest!.guarded], ['KeePassXC', true])
+  s.session.decideApp(appRequest!.id, 'not-now', 'act', true)
+  await run
+  assert.equal(s.session.view().phase, 'done')
+})
+
+test('Titles of apps that are not allowed are not sent, and an unclear name opens nothing', async () => {
+  const s = setup([{ action: 'open', app: 'Paint' }, { action: 'switch', window: 9 }, done])
+  s.helper.others = [mail]
+  await s.session.run()
+  assert.ok(s.prompts[0]!.includes('1: Notes "n"') && s.prompts[0]!.includes('2: Mail') && !s.prompts.join().includes('doctor'))
+  assert.ok(s.prompts[1]!.includes('"Terminal"'))
+  assert.deepEqual([s.helper.opened, s.helper.front], [[], notes])
+})
+
+test('An uninstaller asks first, and a look-only model opens nothing', async () => {
+  const s = setup([{ action: 'open', app: 'Uninstall Mail' }, done])
+  const run = s.session.run()
+  await until(() => s.session.view().phase === 'approval')
+  s.session.decide(s.session.view().approval!.id, 'deny')
+  await run
+  const only = setup([{ action: 'open', app: 'Mail' }, done])
+  only.session.useModel({ ...only.model('claude', [{ action: 'open', app: 'Mail' }, done]), most: 'look' })
+  await only.session.run()
+  assert.deepEqual([s.helper.opened, only.helper.opened], [[], []])
+})
+
+test('In a terminal it opened, a command that only shows runs; any other one waits with its words on the card', async () => {
+  const type = (text: string) => ({ action: 'type', text, target: '', risky: false })
+  const enter = { action: 'key', keys: 'enter', risky: false }
+  const s = setup([{ action: 'open', app: 'terminal' }, type('dir'), enter, type('del a'), type('.txt'), enter, done],
+    { grants: { find: ({ exe }) => exe === '*' ? 'act' : null, save: () => {} } })
+  s.helper.element = null
+  const run = s.session.run()
+  await until(() => s.session.view().phase === 'approval')
+  assert.equal(s.helper.acts.length, 4)
+  assert.equal(s.session.view().approval!.text, 'del a.txt')
+  s.session.decide(s.session.view().approval!.id, 'deny')
+  await run
+  assert.equal(s.helper.acts.length, 4)
+  assert.ok(!JSON.stringify([s.log, s.session.view().steps]).includes('del a'))
+})
+
+test('A window that closes does not end the task', async () => {
+  const s = setup([click, done])
+  s.helper.failWith = new HelperError('window_gone')
+  await s.session.run()
+  assert.equal(s.session.view().phase, 'done')
+  assert.ok(s.prompts[1]!.includes('window closed'))
+})
+
+test('Where a step happens decides too', () => {
+  const at = (exe: string, line: string | null = null) => ({ exe: `c:\\${exe}.exe`, line })
+  const enter = act({ action: 'key', keys: 'enter', risky: false })
+  const plain = act({ action: 'click', x: 1, y: 1, target: 'Bluetooth', risky: false })
+  assert.equal(assess(enter, button('Address and search bar'), 'risky', at('chrome')).level, 'free')
+  assert.equal(assess(enter, button('Address and search bar'), 'risky', at('explorer')).level, 'ask')
+  assert.equal(assess(enter, button('Message'), 'risky', at('chrome')).level, 'ask')
+  assert.equal(assess(plain, button('Bluetooth'), 'risky', at('systemsettings')).level, 'ask')
+  assert.equal(assess(act({ action: 'drag', x: 1, y: 1, toX: 2, toY: 2, target: 'a.txt', risky: false }), button('a.txt'), 'risky', at('explorer')).level, 'ask')
+  assert.equal(assess(enter, null, 'risky', at('cmd')).level, 'ask', 'something else may stand on the line')
+  assert.equal(assess(enter, null, 'every', at('cmd', 'dir')).level, 'ask')
+  assert.equal(assess(act({ action: 'type', text: 'dir\ndel x\n', risky: false }), null, 'risky', at('cmd', '')).level, 'ask')
+  assert.equal(assess(act({ action: 'type', text: 'x', target: 'password', risky: false }), null, 'risky', at('cmd', '')).level, 'person')
+  for (const safe of ['dir', 'ls -la', 'cd ..\\src', 'dir "C:\\Program Files"', 'git status', 'node --version']) assert.ok(onlyShows(safe), safe)
+  for (const no of ['del a', 'dir & del a', 'ls; rm a', 'dir > a', 'ls $(rm a)', 'dir \\\\host\\share', 'ls //host/share', 'git diff --output=a', 'git branch new', 'cat .env', 'dir\ndel a']) assert.ok(!onlyShows(no), no)
 })

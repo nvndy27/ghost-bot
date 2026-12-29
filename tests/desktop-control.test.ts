@@ -36,6 +36,13 @@ test('the helper client: pictures, own windows, errors, and an act that may or m
   const pressed: string[] = []
   helper.onEvent(event => pressed.push(event.event))
   await helper.request('person')
+  process.env.ELECTRON_RUN_AS_NODE = '1'
+  const clean = await start('clean')
+  delete process.env.ELECTRON_RUN_AS_NODE
+  assert.deepEqual(await clean.apps(), [{ id: 'notes', name: 'Notes' }])
+  await clean.open('notes', 4)
+  await clean.close()
+  assert.deepEqual(lines(join(dir, 'clean'))[1], { open: { app: 'notes', epoch: 4 }, electron: null }, 'an opened app does not get our own settings')
   await helper.close()
   assert.deepEqual(pressed, ['user_input', 'exit'])
   const [first, act, key, left] = lines(join(dir, 'normal'))
@@ -99,14 +106,14 @@ const typing = { action: 'type', text: 'my private words', target: 'Note', risky
 const saving = { action: 'click', x: 10, y: 20, target: 'Save', risky: false }
 
 test('a task over the daemon: asks for the app, asks for a step, runs it, and keeps no typed text or picture', async t => {
-  const script: Script = { replies: [saving, typing, { action: 'done', text: 'Saved.' }], asked: [], closed: 0 }
+  const script: Script = { replies: [{ action: 'look' }, saving, typing, { action: 'done', text: 'Saved.' }], asked: [], closed: 0 }
   const d = await daemonWith(t, script)
   const { id: botId } = await d.bot()
   const status = await d.send<{ available: boolean; bots: { botId: string }[] }>('/desktop-control/status')
   assert.deepEqual([status.available, status.bots.find(bot => bot.botId === botId)], [true, { botId, provider: 'claude', modelId: 'gpt-6.2-mock', problem: null }])
   const { id } = await d.send<SessionView>('/desktop-control/start', { botId, task: 'Save my note' })
   const asks = await d.until(view => view.phase === 'app')
-  assert.deepEqual([asks.appRequest!.app, asks.appRequest!.provider, script.asked.length], ['Notes', 'claude', 0])
+  assert.deepEqual([asks.appRequest!.app, asks.appRequest!.provider, script.asked.length], ['Notes', 'claude', 1])
   await assert.rejects(d.send('/desktop-control/start', { botId, task: 'Another' }), /409.*DESKTOP_BUSY/)
   assert.deepEqual(await d.command(id, 'app', { requestId: asks.appRequest!.id, decision: 'always', level: 'act' }), { accepted: false })
   await d.later()
@@ -132,7 +139,7 @@ test('a task over the daemon: asks for the app, asks for a step, runs it, and ke
 })
 
 test('an app that was always allowed is not asked about again, and taking it back stops the bot at once', async t => {
-  const script: Script = { replies: [], asked: [], closed: 0 }
+  const script: Script = { replies: [{ action: 'look' }], asked: [], closed: 0 }
   const d = await daemonWith(t, script)
   const { id: botId } = await d.bot()
   const grant = { botId, exe: 'C:\\Apps\\Notes\\notes.exe', provider: 'claude' }
@@ -156,7 +163,7 @@ test('an app that was always allowed is not asked about again, and taking it bac
 
 test('a read-only bot, or a model that misses too often, only looks and points', async t => {
   for (const options of [{ permission: 'read-only' }, { permission: 'ask-approval', most: 'look' as const }]) {
-    const script: Script = { replies: [saving, { action: 'done', text: 'I could only look.' }], asked: [], closed: 0 }
+    const script: Script = { replies: [{ action: 'look' }, saving, { action: 'done', text: 'I could only look.' }], asked: [], closed: 0 }
     const d = await daemonWith(t, script, options)
     const { id: botId } = await d.bot(options.permission)
     const { id } = await d.send<SessionView>('/desktop-control/start', { botId, task: 'Save' })
@@ -165,7 +172,7 @@ test('a read-only bot, or a model that misses too often, only looks and points',
     await d.later()
     await d.command(id, 'app', { requestId: asks.appRequest!.id, decision: 'once', level: 'act' })
     await d.until(view => view.phase === 'done')
-    assert.match(script.asked[1]!, /only look/)
+    assert.match(script.asked[2]!, /only look/)
     await d.stop()
     assert.equal(lines(d.log).some(line => 'act' in line), false)
   }
@@ -173,7 +180,7 @@ test('a read-only bot, or a model that misses too often, only looks and points',
 
 test('closing Ghost Bot, deleting the bot and changing its permission each end the task and the helper', async t => {
   for (const end of ['close', 'delete', 'permission'] as const) {
-    const d = await daemonWith(t, { replies: [], asked: [], closed: 0 })
+    const d = await daemonWith(t, { replies: [{ action: 'look' }], asked: [], closed: 0 })
     const { id: botId } = await d.bot()
     await d.send('/desktop-control/start', { botId, task: 'Wait' })
     await d.until(view => view.phase === 'app')

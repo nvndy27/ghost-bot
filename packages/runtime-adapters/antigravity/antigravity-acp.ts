@@ -429,7 +429,7 @@ export class AntigravityAcpAdapter implements AgentRuntime {
         const either = signal ? AbortSignal.any([signal, turn.signal]) : turn.signal
         try {
           const result = object(await lease.rpc.request('session/prompt', { sessionId: lease.current.id,
-            prompt: [{ type: 'text', text }, { type: 'image', mimeType: 'image/png', data: png.toString('base64') }] },
+            prompt: [{ type: 'text', text }, ...(png ? [{ type: 'image', mimeType: 'image/png', data: png.toString('base64') }] : [])] },
           { signal: either, timeoutMs: silenceMs.antigravityReading }))
           if (result.stopReason !== 'end_turn' || !answer.trim()) throw new ModelError('failed', 'Antigravity did not finish its answer.')
           return answer

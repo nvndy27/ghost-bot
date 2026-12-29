@@ -114,10 +114,15 @@ fn info(hwnd: HWND) -> Option<Info> {
 }
 
 fn is_app_window(hwnd: HWND) -> bool {
+    is_app(hwnd) && !unsafe { IsIconic(hwnd) }.as_bool()
+}
+
+/// Also one that is minimized.
+fn is_app(hwnd: HWND) -> bool {
     let mut cloaked = 0u32;
     unsafe {
         let _ = DwmGetWindowAttribute(hwnd, DWMWA_CLOAKED, &mut cloaked as *mut _ as *mut _, 4);
-        IsWindowVisible(hwnd).as_bool() && !IsIconic(hwnd).as_bool() && cloaked == 0
+        IsWindowVisible(hwnd).as_bool() && cloaked == 0
             && GetWindowLongPtrW(hwnd, GWL_EXSTYLE) as u32 & WS_EX_TOOLWINDOW.0 == 0
             && !matches!(class(hwnd).as_str(), "Progman" | "WorkerW" | "Shell_TrayWnd" | "Shell_SecondaryTrayWnd")
     }
@@ -137,7 +142,7 @@ pub fn stack() -> Vec<HWND> {
 }
 
 pub fn all() -> Vec<Info> {
-    stack().into_iter().filter(|h| is_app_window(*h) && !title(*h).is_empty()).filter_map(info).filter(|i| !i.own).take(100).collect()
+    stack().into_iter().filter(|h| is_app(*h) && !title(*h).is_empty()).filter_map(info).filter(|i| !i.own).take(100).collect()
 }
 
 /// The app in front. When that is Ghost Bot's own bar, the app right behind it.

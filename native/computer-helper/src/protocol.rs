@@ -14,6 +14,10 @@ pub enum Op {
     Foreground,
     Windows,
     Focus { hwnd: isize },
+    /// What the Start menu lists.
+    Apps,
+    /// Opens one of those, by the id it was listed with.
+    Open { app: String, epoch: u64 },
     Capture { hwnd: isize, longest: usize },
     Inspect { hwnd: isize, at: Option<Point>, picture: Option<u64> },
     Act { epoch: u64, hwnd: isize, picture: u64, act: Act },

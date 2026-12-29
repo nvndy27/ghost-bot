@@ -71,7 +71,7 @@ export async function openClaudePictures(command: string, home: string, model: s
       if (signal?.aborted) return stop()
       signal?.addEventListener('abort', stop, { once: true })
       child.stdin.write(JSON.stringify({ type: 'user', message: { role: 'user', content: [{ type: 'text', text },
-        { type: 'image', source: { type: 'base64', media_type: 'image/png', data: png.toString('base64') } }] } }) + '\n')
+        ...(png ? [{ type: 'image', source: { type: 'base64', media_type: 'image/png', data: png.toString('base64') } }] : [])] } }) + '\n')
     }),
   }
 }

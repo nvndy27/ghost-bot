@@ -1,3 +1,4 @@
+mod apps;
 mod capture;
 mod hooks;
 mod input;
@@ -92,6 +93,11 @@ impl Worker {
             Op::Foreground => Ok(json!(window::front())),
             Op::Windows => Ok(json!(window::all())),
             Op::Focus { hwnd } => window::focus(HWND(hwnd as _)).map(|()| Value::Null),
+            Op::Apps => Ok(json!(apps::list()?)),
+            Op::Open { app, epoch } => {
+                may_go_on(epoch)?;
+                apps::open(app, epoch).map(|()| Value::Null)
+            }
             Op::Capture { hwnd, longest } => {
                 let picture = self.capturer.app(HWND(hwnd as _))?.shrink(longest);
                 let (x, y, width, height) = window::bounds(HWND(hwnd as _))?;

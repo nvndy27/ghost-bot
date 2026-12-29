@@ -2,6 +2,13 @@
 
 Evidence for recent work, newest first. It says what was checked at the time, not how the app looks or should look now: that is [the design](DESIGN_SYSTEM.md). Entries for 0.2.42 and older are in [the 0.2.48 copy](https://github.com/nvndy27/ghost-bot/blob/v0.2.48/docs/PROGRESS.md).
 
+## Computer use opens apps by itself (#335), 2026-12-29
+
+- Asked for after the first try on the maintainer's computer: the bot could use only the window in front. The model is OpenAI's [Skydive](https://openai.com/index/meet-skydive/), which works over the whole desktop and stops before certain actions; its page names sending and deleting only, so the list here is our own.
+- `packages/computer-use/tests/desktop-session.test.ts`: opening, going between windows, All apps without the guarded ones, titles kept back, a command that only shows against one that changes something. `tests/desktop-control.test.ts`: the same over the helper's protocol, and that an opened app does not get Ghost Bot's environment.
+- `native/computer-helper/e2e/run.ts` opens an app from the Start menu on hosted Windows (CI job Computer helper).
+- The click benchmark was not run again with the longer instructions.
+
 ## Computer use, its interface (#335, section 7), 2026-12-29
 
 - `tests/computer-bar.test.ts`: where the bar stands and how it grows, what is drawn on a second screen at 150%, the times and the bot's status.

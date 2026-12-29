@@ -36,7 +36,7 @@ export async function openCodexPictures(client: CodexPictureClient, model: strin
       running = runId
       signal?.addEventListener('abort', stop, { once: true })
       try {
-        for await (const event of client.run({ runId, session, text, attachments: [{ mime: 'image/png', data: png.toString('base64') }] })) {
+        for await (const event of client.run({ runId, session, text, attachments: png ? [{ mime: 'image/png', data: png.toString('base64') }] : [] })) {
           if (event.type === 'message.delta') answer += event.text
           if (event.type === 'tool.started' || event.type === 'approval.requested') {
             stop()

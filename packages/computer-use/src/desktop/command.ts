@@ -8,6 +8,10 @@ export interface Size { width: number; height: number }
 
 export type Command =
   | { action: 'look' }
+  /** Opens an app by its name in the Start menu. */
+  | { action: 'open'; app: string }
+  /** Goes to a window that is open already, by its number in the list the model got. */
+  | { action: 'switch'; window: number }
   | { action: 'click'; x: number; y: number; button: 'left' | 'right'; double: boolean; target: string; risky: boolean }
   | { action: 'type'; text: string; target: string; risky: boolean }
   | { action: 'key'; keys: string; risky: boolean }
@@ -31,6 +35,8 @@ const risky = z.boolean().default(true)
 
 const Reply = z.discriminatedUnion('action', [
   z.object({ action: z.literal('look') }),
+  z.object({ action: z.literal('open'), app: z.string().trim().min(1).max(100) }),
+  z.object({ action: z.literal('switch'), window: z.number().int().positive() }),
   z.object({ action: z.literal('click'), x: place, y: place, button: z.enum(['left', 'right']).default('left'),
     double: z.boolean().default(false), target, risky }),
   z.object({ action: z.literal('type'), text: z.string().min(1).max(4000), target, risky }),
@@ -91,6 +97,8 @@ export function describe(command: Command): string {
   const name = 'target' in command && command.target ? ` “${command.target}”` : ''
   switch (command.action) {
     case 'look': return 'Looked at the screen'
+    case 'open': return `Opened ${command.app}`
+    case 'switch': return 'Went to another window'
     case 'click': return `${command.double ? 'Double-clicked' : command.button === 'right' ? 'Right-clicked' : 'Clicked'}${name}`
     case 'type': return `Typed ${[...command.text].length} characters${name && ` in${name}`}`
     case 'key': return `Pressed ${command.keys}`
