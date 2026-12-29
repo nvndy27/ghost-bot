@@ -86,7 +86,9 @@ const LOUD = new Set(['delete', 'shift+delete', 'ctrl+d', 'ctrl+enter', 'alt+ent
 /** Places in Windows Settings and Task Manager that only lead somewhere. Windows names them in its own language; an unknown one asks. */
 const LEADS = ['list item', 'link', 'hyperlink', 'tab item', 'tree item', 'edit', 'search box', 'mục danh sách', 'siêu kết nối', 'mục tab', 'mục cây', 'chỉnh sửa']
 /** Pressing these moves the cursor or shows another part. */
-const PLACES = ['edit', 'document', 'tab item', 'scroll bar', 'title bar', 'chỉnh sửa', 'tài liệu', 'mục tab', 'thanh cuộn', 'thanh tiêu đề']
+const PLACES = ['edit', 'document', 'text', 'tab item', 'scroll bar', 'title bar', 'chỉnh sửa', 'tài liệu', 'văn bản', 'mục tab', 'thanh cuộn', 'thanh tiêu đề']
+/** One press chooses or opens these; two may start what they stand for. */
+const ITEMS = ['list item', 'tree item', 'menu item', 'mục danh sách', 'mục cây', 'mục menu']
 /** These only open a menu, and are the names of ordinary ones. */
 const MENU_ROLES = ['menu item', 'mục menu']
 const MENUS = ['file', 'edit', 'view', 'format', 'insert', 'tools', 'window', 'help', 'tệp', 'chỉnh sửa', 'xem', 'định dạng', 'chèn', 'công cụ', 'cửa sổ', 'trợ giúp']
@@ -149,7 +151,7 @@ export function assess(command: Act, element: ElementInfo | null, asked: AskLeve
     && MENU_ROLES.includes(element?.role.toLowerCase() ?? '') && MENUS.some(menu => plain(element!.name) === ` ${menu} `)) return { level: 'free' }
   // Models mark a click on the page or on a tab too. A browser's page can hang anything on these.
   const settles = command.action === 'click' && command.button === 'left' && !place.ghost && !isGuarded(place.exe) && !isBrowser(place.exe) && !isMessenger(place.exe)
-    && !asksEveryStep(place.exe) && PLACES.includes(element?.role.toLowerCase() ?? '')
+    && !asksEveryStep(place.exe) && [...PLACES, ...(command.double ? [] : ITEMS)].includes(element?.role.toLowerCase() ?? '')
   if (command.risky && !harmless && !settles) return { level: 'ask', reason: 'The bot marked this as risky' }
   if (command.action === 'drag' && isFiles(place.exe)) return { level: 'ask', reason: 'This can move files' }
   const word = finds ? undefined : has(`${element?.name ?? ''} ${command.action === 'key' ? '' : command.target}`, place.ghost ? [...WORDS, ...GHOST_WORDS] : isEditor(place.exe) ? WORDS.filter(each => !ON_TEXT.includes(each)) : WORDS)

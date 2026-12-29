@@ -55,6 +55,9 @@ test('Any one source of doubt makes a step ask', () => {
     assert.equal(assess(enter, null, 'risky', { exe: 'WindowsTerminal.exe', line }).level, level, line)
   const marked = act({ action: 'click', x: 1, y: 1, risky: true })
   const notepad = { exe: 'notepad.exe', line: null }
+  for (const role of ['edit', 'text', 'list item', 'tree item', 'menu item', 'Tài liệu']) assert.equal(assess(marked, { name: 'Word wrap', role, password: false }, 'risky', notepad).level, 'free', role)
+  assert.equal(assess({ ...marked, double: true } as Act, { name: 'setup', role: 'list item', password: false }, 'risky', { exe: 'explorer.exe', line: null }).level, 'ask')
+  assert.equal(assess(marked, { name: 'Delete', role: 'menu item', password: false }, 'risky', notepad).level, 'ask')
   assert.equal(assess(marked, { name: 'Text editor', role: 'document', password: false }, 'risky', notepad).level, 'free')
   assert.equal(assess(marked, { name: 'Text editor', role: 'button', password: false }, 'risky', notepad).level, 'ask')
   assert.equal(assess(marked, { name: 'Page', role: 'document', password: false }, 'risky', { exe: 'chrome.exe', line: null }).level, 'ask')
