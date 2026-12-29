@@ -6,7 +6,8 @@ Evidence for recent work, newest first. It says what was checked at the time, no
 
 - `tests/bot-motion-electron.test.ts` (3, the built app, with the run held in each state): the motion of every status in the list and over the chat, none replayed after changing chats, the tilt kept, Done back to Ready, ended replies still; the eyes in an empty chat and on the row pointed at, back after 3 s, none with reduced motion. `tests/bot-motion.test.ts` (4): twelve bots never blink together.
 - Every status looked at large and at 22 px, dark and light, with a tilted bot, the dark Ghost and an uploaded picture.
-- Not run: the installed app on Windows; the load of a long list; a real provider's approval. Using the computer, Listening and Talking wait for the interface of #335.
+- On the maintainer's Windows 11, an installer built from 27fd73c0: a Claude bot in Ask mode asked for a command (eyes wide in the list and over the chat), was approved, read along the line while it ran, and was Ready again; the eyes in an empty chat, in Split, on the row pointed at and in New bot; the tilt and the line around a dark Ghost.
+- Not run: a failed run and reduced motion in the installed app; the load of a long list. Using the computer, Listening and Talking wait for the interface of #335.
 
 ## Left panel opened and closed from its foot (#333), 2026-12-29
 
