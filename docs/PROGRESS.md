@@ -113,6 +113,20 @@ Evidence for recent work, newest first. It says what was checked at the time, no
 - `tests/bot-motion-electron.test.ts`, "in a call and at the computer": the real avatar drawn over the built app at 64 and 22 px and as an uploaded picture. Its pointer outside the window, the mouse ignored meanwhile, the tilt, loudness 1, 0 and unknown, reduced motion. `tests/bot-motion.test.ts`: at most 20 loudness changes a second.
 - Not run: Windows, more than one screen or a scale other than 100%, a real voice.
 
+## Output of commands and terminals in the chat (#340), 2026-12-29
+
+- `tests/chat-terminal-output-electron.test.ts` (the built app on Linux, with a saved conversation put in its place): a running, a finished, a failed and a long command, Open all beside the chat, the card of a finished terminal, output sent with a typed message, dark and light. `tests/command-output.test.ts`, a running command in `codex-adapter` (a stand-in for Codex) and in `no-silent-end` (the daemon).
+- The offline tests were run in a container without Bubblewrap, the native terminal and a key store: the tests that failed there fail without this change too.
+- The name and form of `item/commandExecution/outputDelta` were read in Codex's generated protocol types, not seen from a real Codex.
+- Not run: Windows; a real Claude, Codex or Antigravity; Open terminal on a card with that terminal still open.
+
+## Results in the chat (#340), 2026-12-29
+
+- `tests/chat-results-electron.test.ts` (the built app on Linux, with a saved conversation put in its place): file card, five files with one missing, picture, table saved as CSV, link rows, code, files changed, Open beside the chat, Preview and Source, dark and light. `tests/file-cards.test.ts` (5), three new tests in `tests/safe-markdown.test.ts`, more cases in `tests/file-preview.test.ts`.
+- The offline tests were run in a container without Bubblewrap, the native terminal and a key store. The files that failed there, and every other Electron test, were run on `main` too: the same tests fail on both.
+- Added later the same day: a PDF goes to the default app (the call is caught in the test, no app was started), and the files of Codex edits with line counts, in the same test and in `codex-adapter`, `claude-plan-cli`, `step-output`, `file-preview`. The form of Codex's changes was compared with its source.
+- Not run: Windows; a reply from a real Claude, Codex or Antigravity; sound and video in the built app; a group.
+
 ## Bot motion (#337), 2026-12-29
 
 - `tests/bot-motion-electron.test.ts` (3, the built app, with the run held in each state): the motion of every status in the list and over the chat, none replayed after changing chats, the tilt kept, Done back to Ready, ended replies still; the eyes in an empty chat and on the row pointed at, back after 3 s, none with reduced motion. `tests/bot-motion.test.ts` (4): twelve bots never blink together.

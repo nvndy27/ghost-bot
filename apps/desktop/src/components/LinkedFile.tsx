@@ -1,97 +1,168 @@
-import { createContext, useContext, useEffect, useRef, useState } from 'react'
-import { FileAudio, FileSpreadsheet, FileVideo, NotebookText } from 'lucide-react'
-import { previewKind, previewMime, type FilePreview } from '@ghost-bot/shared-types/file-preview'
-import { CSV_COLUMNS, CSV_ROWS, parseCsv, readNotebook } from '../state/previewData.ts'
-import { retryInspection } from '../workspace/projectRegistryEvents.ts'
-import { ICON_STROKE } from './IconButton.tsx'
-import { SafeMarkdown } from './SafeMarkdown.tsx'
-import { TerminalChat } from './TerminalPromptCard.tsx'
-import { highlightCodeLines, languageOf } from './workspace/syntaxHighlight.tsx'
+import { createContext, useContext, useRef, useState, type ReactNode } from 'react'
+import { ChevronRight, FileQuestion, FolderOpen, Play } from 'lucide-react'
+import { previewKind, type FilePreview } from '@ghost-bot/shared-types/file-preview'
+import { openFileRef } from '../state/fileRef.ts'
+import { paperLines, sizeText, typeName } from '../state/fileCards.ts'
+import { parseCsv, readNotebook } from '../state/previewData.ts'
+import { requestWorkspace } from '../workspace/workspaceEvents.ts'
+import { CANNOT_DRAW, CANNOT_PLAY, Picture, Player, textOf, useFilePreview, useNear } from './FileView.tsx'
+import { ICON_SIZE, ICON_STROKE, IconButton } from './IconButton.tsx'
 
 /** The project whose files this chat may show. Without one a file link is only its name. */
 export const ChatProject = createContext<string | undefined>(undefined)
 
-const ICONS = { audio: FileAudio, video: FileVideo, notebook: NotebookText, csv: FileSpreadsheet }
-type Loaded = Exclude<FilePreview, { error: string }>
+const nameOf = (path: string) => path.split(/[\\/]/).at(-1)!
+/** A video or a sound is read whole, so a small picture of it is not worth reading it for. */
+const small = (path: string) => !['audio', 'video'].includes(previewKind(path) ?? '')
 
-/** A file the bot linked to, shown under the text. Read only once it is open and near the screen. */
-export function LinkedFile({ path }: { path: string }) {
+/** The files one part of a reply names. `alone`: the words were only their links, shown when the files cannot be. */
+export function FileResults({ paths, alone }: { paths: string[]; alone?: ReactNode }) {
   const projectId = useContext(ChatProject)
-  const box = useRef<HTMLDetailsElement>(null)
-  const [open, setOpen] = useState(true)
-  const [near, setNear] = useState(false)
-  const [file, setFile] = useState<FilePreview>()
-  const kind = previewKind(path)
-  useEffect(() => {
-    if (!box.current) return
-    const observer = new IntersectionObserver(seen => { if (seen.some(entry => entry.isIntersecting)) setNear(true) }, { rootMargin: '400px' })
-    observer.observe(box.current)
-    return () => observer.disconnect()
-  }, [])
-  const wanted = open && near && !file
-  useEffect(() => {
-    const read = window.ghostBot?.previewProjectFile
-    if (!wanted || !projectId || !read) return
-    const controller = new AbortController()
-    void retryInspection(() => read({ projectId, path }), controller.signal).catch(() => ({ error: 'This file could not be read.' }))
-      .then(result => { if (!controller.signal.aborted) setFile(result) })
-    return () => controller.abort()
-  }, [wanted, projectId, path])
-  if (!kind || !projectId || !window.ghostBot?.previewProjectFile) return null
-  const Icon = ICONS[kind]
-  const name = path.split(/[\\/]/).at(-1)!
-  const fail = (error: string) => setFile({ error })
-  return <details ref={box} className="gb-linked-file" data-kind={kind} open={open} onToggle={event => setOpen(event.currentTarget.open)}>
-    <summary><Icon size={16} strokeWidth={ICON_STROKE} aria-hidden="true" /><strong title={path}>{name}</strong></summary>
-    {!file ? <p className="gb-muted">Opening…</p>
-      : 'error' in file ? <p role="alert">{file.error}</p>
-      : kind === 'csv' ? <CsvTable file={file} />
-      : kind === 'notebook' ? <Notebook file={file} />
-      : <Player file={file} name={name} video={kind === 'video'} onFail={() => fail('This file cannot be played. It may be damaged or use a format the app does not have.')} />}
-  </details>
+  if (!projectId || !window.ghostBot?.previewProjectFile) return <>{alone}</>
+  if (paths.length > 1) return <Shelf projectId={projectId} paths={paths} />
+  const kind = previewKind(paths[0]!)
+  return kind === 'image' || kind === 'audio' || kind === 'video' ? <Media projectId={projectId} path={paths[0]!} />
+    : <FileCard projectId={projectId} path={paths[0]!} />
 }
 
-function Player({ file, name, video, onFail }: { file: Loaded; name: string; video: boolean; onFail: () => void }) {
-  const [url, setUrl] = useState<string>()
-  useEffect(() => {
-    const next = URL.createObjectURL(new Blob([file.bytes as Uint8Array<ArrayBuffer>], { type: previewMime(name) }))
-    setUrl(next)
-    return () => URL.revokeObjectURL(next)
-  }, [file, name])
-  if (!url) return null
-  return video ? <video controls preload="metadata" src={url} aria-label={name} onError={onFail} />
-    : <audio controls preload="metadata" src={url} aria-label={name} onError={onFail} />
+const open = (path: string) => openFileRef({ path, look: true })
+
+/** Its place in the project when known; the address in the reply may be written another way. */
+const placeOf = (file: FilePreview | undefined, path: string) => file && 'size' in file ? file.path : path
+
+function Reveal({ projectId, path }: { projectId: string; path: string }) {
+  const [gone, setGone] = useState(false)
+  const show = window.ghostBot?.revealProjectFile
+  if (!show) return null
+  return <IconButton label={gone ? 'The folder could not be shown' : 'Show in folder'} onClick={() => void show({ projectId, relativePath: path }).then(shown => setGone(!shown), () => setGone(true))}>
+    <FolderOpen size={ICON_SIZE.sm} strokeWidth={ICON_STROKE} aria-hidden="true" /></IconButton>
 }
 
-function CsvTable({ file }: { file: Loaded }) {
-  const [{ rows, more }] = useState(() => parseCsv(new TextDecoder().decode(file.bytes), file.truncated))
-  const [head, ...body] = rows
-  if (!head) return <p className="gb-muted">This file is empty.</p>
-  return <>
-    <div className="gb-md-table" role="region" aria-label="Table" tabIndex={0}><table>
-      <thead><tr>{head.map((cell, column) => <th key={column} scope="col">{cell}</th>)}</tr></thead>
-      <tbody>{body.map((row, line) => <tr key={line}>{row.map((cell, column) => <td key={column}>{cell}</td>)}</tr>)}</tbody>
-    </table></div>
-    {more && <p className="gb-muted">Only the first part is shown: at most {CSV_ROWS} rows and {CSV_COLUMNS} columns.</p>}
-  </>
-}
+/** What went wrong with a file, in the words of the card, and the one thing to do about it. */
+const TROUBLE = { missing: 'Moved or deleted', outside: 'Outside this project', large: 'Too large to show here' } as const
 
-function Notebook({ file }: { file: Loaded }) {
-  const [book] = useState(() => {
-    try { return readNotebook(new TextDecoder().decode(file.bytes)) } catch (error) { return { error: (error as Error).message } }
-  })
-  if ('error' in book) return <p role="alert">{book.error}</p>
-  // Text from a file must not offer prompts for a terminal, nor open more files.
-  return <TerminalChat.Provider value={null}><ChatProject.Provider value={undefined}>
-    <div className="gb-notebook" role="region" aria-label="Notebook" tabIndex={0}>
-      {book.cells.map((cell, index) => <section key={index}>
-        {cell.kind === 'markdown' ? <SafeMarkdown text={cell.source} />
-          : cell.source && <pre className="gb-md-pre"><code>{cell.kind === 'raw' || cell.source.length > 50_000 ? cell.source : highlightCodeLines(cell.source, languageOf(book.language === 'python' ? 'code.py' : 'code.' + book.language))}</code></pre>}
-        {cell.outputs.map((output, place) => 'image' in output ? <img key={place} src={output.image} alt="Output of the cell above" />
-          : 'hidden' in output ? <p key={place} className="gb-muted">{output.hidden} output is not shown.</p>
-          : <pre key={place} className="gb-notebook-output" data-failed={output.failed}>{output.text}</pre>)}
-      </section>)}
-      {book.more && <p className="gb-muted">Only the first {book.cells.length} cells are shown.</p>}
+function FileCard({ projectId, path }: { projectId: string; path: string }) {
+  const box = useRef<HTMLElement>(null)
+  const [file] = useFilePreview(projectId, path, useNear(box))
+  const name = nameOf(path)
+  const trouble = file && 'error' in file ? file : undefined
+  // A document opens in the app the person uses for it.
+  const outside = previewKind(path) === 'document'
+  return <section ref={box} className="gb-file-card" aria-label={name}>
+    <div className="gb-file-card-words">
+      <strong title={path}>{name}</strong>
+      {trouble ? <small role="status" data-why={trouble.why ?? 'other'}>{trouble.why ? TROUBLE[trouble.why] : trouble.error}</small>
+        : <small>{typeName(path)}{file && 'size' in file ? `, ${sizeText(file.size)}` : ''}</small>}
+      <div className="gb-file-card-actions">
+        {trouble?.why === 'missing' ? <button type="button" className="gb-result-button" onClick={() => requestWorkspace({ kind: 'inspector', tab: 'Files' })}>Find in Files</button>
+          : trouble && !trouble.path ? null
+          : trouble ? <RevealButton projectId={projectId} path={trouble.path} />
+          : outside ? <DocumentButtons projectId={projectId} path={file && 'size' in file ? file.path : undefined} />
+          : <><button type="button" className="gb-result-button" aria-label={`Open ${name}`} onClick={() => open(placeOf(file, path))}>Open</button>
+            {file && 'size' in file && <Reveal projectId={projectId} path={file.path} />}</>}
+      </div>
     </div>
-  </ChatProject.Provider></TerminalChat.Provider>
+    <Paper path={path} file={file} />
+  </section>
+}
+
+const openDocument = (projectId: string, path: string) =>
+  (window.ghostBot?.openProjectFile?.({ projectId, relativePath: path }) ?? Promise.resolve(false)).catch(() => false)
+
+function DocumentButtons({ projectId, path }: { projectId: string; path: string | undefined }) {
+  const [failed, setFailed] = useState(false)
+  return <><button type="button" className="gb-result-button" disabled={!path} onClick={() => void openDocument(projectId, path!).then(opened => setFailed(!opened))}>Open in default app</button>
+    {path && <Reveal projectId={projectId} path={path} />}
+    {failed && <small role="alert">No app could open it.</small>}</>
+}
+
+function RevealButton({ projectId, path }: { projectId: string; path: string | undefined }) {
+  const [gone, setGone] = useState(false)
+  const show = window.ghostBot?.revealProjectFile
+  if (!show) return null
+  return <><button type="button" className="gb-result-button" disabled={!path}
+    onClick={() => void show({ projectId, relativePath: path! }).then(shown => setGone(!shown), () => setGone(true))}>Show in folder</button>
+    {gone && <small role="alert">The folder could not be shown.</small>}</>
+}
+
+/** A small page with the file's own first lines, so it can be known by sight. Only a picture: the name beside it is read out. */
+function Paper({ path, file }: { path: string; file: FilePreview | undefined }) {
+  const kind = previewKind(path)
+  if (!file && small(path)) return <div className="gb-paper" data-empty aria-hidden="true" />
+  if (file && 'error' in file) return <div className="gb-paper" data-trouble aria-hidden="true"><FileQuestion size={20} strokeWidth={ICON_STROKE} /></div>
+  const label = <div className="gb-paper" data-label aria-hidden="true">{kind === 'video' || kind === 'audio' ? <Play size={20} strokeWidth={ICON_STROKE} /> : /\.([a-z0-9]+)$/i.exec(path)?.[1]?.toUpperCase()}</div>
+  if (!file || kind === 'document') return label
+  if (kind === 'image') return <div className="gb-paper" data-picture aria-hidden="true"><Picture file={file} name={nameOf(path)} alt="" /></div>
+  if (kind === 'csv') {
+    const rows = parseCsv(textOf(file).slice(0, 20_000), file.truncated).rows.slice(0, 8)
+    return rows.length ? <div className="gb-paper" data-table aria-hidden="true"><table><tbody>
+      {rows.map((row, line) => <tr key={line}>{row.slice(0, 3).map((cell, column) => <td key={column}>{cell.slice(0, 24)}</td>)}</tr>)}</tbody></table></div> : label
+  }
+  let text = textOf(file).slice(0, 20_000)
+  if (kind === 'notebook') {
+    try { text = readNotebook(textOf(file)).cells.slice(0, 4).map(cell => cell.source).join('\n') } catch { return label }
+  }
+  const lines = paperLines(text, kind === 'markdown' || kind === 'notebook')
+  return lines.length ? <div className="gb-paper" aria-hidden="true">{lines.map((line, index) => line.head ? <b key={index}>{line.text}</b> : <span key={index}>{line.text}</span>)}</div> : label
+}
+
+/** A picture, a video or a sound, in the reply itself. Players never start by themselves. */
+function Media({ projectId, path }: { projectId: string; path: string }) {
+  const box = useRef<HTMLElement>(null)
+  const [file, fail] = useFilePreview(projectId, path, useNear(box))
+  const kind = previewKind(path)
+  const name = nameOf(path)
+  if (file && 'error' in file) return <FileTrouble projectId={projectId} path={path} file={file} />
+  return <figure ref={box} className="gb-media" data-kind={kind}>
+    {!file ? <div className="gb-media-wait" role="status">Opening…</div>
+      : kind === 'image' ? <button type="button" className="gb-media-picture" aria-label={`Open ${name}`} onClick={() => open(placeOf(file, path))}>
+        <Picture file={file} name={name} alt={name} onFail={() => fail(CANNOT_DRAW)} /></button>
+      : <Player file={file} name={name} video={kind === 'video'} onFail={() => fail(CANNOT_PLAY)} />}
+    <figcaption><span title={path}>{name}{file ? `, ${sizeText(file.size)}` : ''}</span>{file && <Reveal projectId={projectId} path={file.path} />}</figcaption>
+  </figure>
+}
+
+function FileTrouble({ projectId, path, file }: { projectId: string; path: string; file: Extract<FilePreview, { error: string }> }) {
+  const name = nameOf(path)
+  return <section className="gb-file-card" aria-label={name}>
+    <div className="gb-file-card-words"><strong title={path}>{name}</strong>
+      <small role="status" data-why={file.why ?? 'other'}>{file.why ? TROUBLE[file.why] : file.error}</small>
+      <div className="gb-file-card-actions">{file.why === 'missing'
+        ? <button type="button" className="gb-result-button" onClick={() => requestWorkspace({ kind: 'inspector', tab: 'Files' })}>Find in Files</button>
+        : file.path && <RevealButton projectId={projectId} path={file.path} />}</div>
+    </div>
+    <Paper path={path} file={file} />
+  </section>
+}
+
+/** Several files: three small pages side by side, the rest as rows. */
+function Shelf({ projectId, paths }: { projectId: string; paths: string[] }) {
+  const [all, setAll] = useState(false)
+  const rows = paths.slice(3)
+  const shown = all || rows.length <= 3 ? rows : rows.slice(0, 2)
+  return <section className="gb-shelf" aria-label={`${paths.length} files`}>
+    <ul className="gb-shelf-pages">{paths.slice(0, 3).map(path => <li key={path}><ShelfItem projectId={projectId} path={path} /></li>)}</ul>
+    {shown.length > 0 && <ul className="gb-result-rows">{shown.map(path => <li key={path}><ShelfItem projectId={projectId} path={path} row /></li>)}</ul>}
+    {shown.length < rows.length && <button type="button" className="gb-result-button" onClick={() => setAll(true)}>Show {rows.length - shown.length} more</button>}
+  </section>
+}
+
+function ShelfItem({ projectId, path, row }: { projectId: string; path: string; row?: boolean }) {
+  const box = useRef<HTMLButtonElement>(null)
+  const near = useNear(box)
+  const [file] = useFilePreview(projectId, path, near && small(path))
+  const [failed, setFailed] = useState(false)
+  const name = nameOf(path)
+  const document = previewKind(path) === 'document'
+  const trouble = file && 'error' in file ? file.why ? TROUBLE[file.why] : file.error : failed ? 'No app could open it' : undefined
+  return <button ref={box} type="button" className={row ? 'gb-result-row' : 'gb-shelf-page'} disabled={Boolean(file && 'error' in file)}
+    title={document ? `${path}: opens in its default app` : path} aria-label={`Open ${name}${document ? ' in its default app' : ''}`}
+    onClick={() => {
+      if (!document) { open(placeOf(file, path)); return }
+      if (file && 'size' in file) void openDocument(projectId, file.path).then(opened => setFailed(!opened))
+    }}>
+    <Paper path={path} file={file} />
+    <span><strong>{name}</strong><small data-why={trouble ? 'other' : undefined}>{trouble ?? (file && 'size' in file ? sizeText(file.size) : typeName(path))}</small></span>
+    {row && <ChevronRight size={ICON_SIZE.sm} strokeWidth={ICON_STROKE} aria-hidden="true" />}
+  </button>
 }

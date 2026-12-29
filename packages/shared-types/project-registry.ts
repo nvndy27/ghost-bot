@@ -233,6 +233,8 @@ export interface ProjectRegistryBridge {
   readProjectFile?(input: z.infer<typeof ProjectFileInput>): Promise<ProjectFile>
   /** Shows the file in the system's file manager; false when it is not in the project. */
   revealProjectFile?(input: z.infer<typeof ProjectFileInput>): Promise<boolean>
+  /** Opens a document (PDF, Office, archive) in the system's app for it; false when it could not. */
+  openProjectFile?(input: z.infer<typeof ProjectFileInput>): Promise<boolean>
   saveProjectFile?(input: ProjectFileSaveInput): Promise<ProjectFileSaveResult>
   listProjects(): Promise<z.infer<typeof ProjectList>>
   repairProject?(projectId: string): Promise<boolean>

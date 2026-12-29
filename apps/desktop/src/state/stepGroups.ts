@@ -47,9 +47,11 @@ const count = (steps: readonly ToolStep[]) => {
 }
 
 /** One sentence for a group: what runs now, or how it went. `end`: when the reply ended; `by: 'you'` when Stop ended it. */
-export function lineText(steps: readonly ToolStep[], { now, end, by }: { now?: number; end?: string; by?: 'you' }): [string, string?] {
+export function lineText(steps: readonly ToolStep[], { now, end, by, card }: { now?: number; end?: string; by?: 'you'; card?: boolean }): [string, string?] {
   const start = steps.find(step => step.startedAt)?.startedAt
   const running = steps.filter(step => step.status === 'running').at(-1)
+  // The command stands in its own card under the line.
+  if (running && now !== undefined && card) return [`Working for ${elapsed(start, now)}`, count(steps)]
   if (running && now !== undefined) return [running.label === 'fileChange' && !running.detail ? 'Editing files' : `Running ${running.detail ?? running.label}`, [elapsed(start, now), count(steps)].filter(Boolean).join(', ')]
   const ends = steps.map(step => Date.parse(step.endedAt ?? step.startedAt ?? '')).filter(Number.isFinite)
   const time = start ? elapsed(start, end ? Date.parse(end) : Math.max(...ends)) : ''
@@ -73,7 +75,7 @@ export function stopWhy(ended: Ended | undefined, runtimeId: string | undefined)
   return `${provider ?? 'The provider'} ended the reply and gave no reason.`
 }
 
-const name = (step: ToolStep, index: number) => `${index + 1}. ${step.label}${step.detail ? ` ${step.detail}` : ''}`
+const name = (step: ToolStep, index: number) => `${index + 1}. ${step.label}${step.detail ? ` ${step.detail.slice(0, 200)}` : ''}`
 
 /** What Continue sends: the steps that finished and those whose result is unclear. It asks; it runs nothing itself. */
 export function continueText(steps: readonly ToolStep[]): string {

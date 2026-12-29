@@ -19,6 +19,8 @@ export type WorkspaceRequest =
   /** An agent in this project, for a prompt in the chat: nothing is selected and the chat stays.
    *  after: the terminal whose conversation goes on; done gets its pane, or why not. */
   | { kind: 'agent'; projectId: string; agent: RunChoice; after?: string | undefined; done: (opened: OpenedAgent) => void }
+  /** What a command or a terminal printed, whole, in a tab beside the chat. */
+  | { kind: 'output'; name: string; text: string }
   /** Adds text to the open bot chat's message box; done gets why it could not, or nothing when it did. */
   | { kind: 'draft'; text: string; done: (refused?: string) => void }
 

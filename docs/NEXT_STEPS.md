@@ -18,6 +18,11 @@ Updated 2026-12-25 for 0.2.56 (#236 the new layout, #238 discussions and pull re
 2. The maintainer's ear on the voices in a real call: KorvaTTS and Kokoro at 1.2x. VieNeu v3 Turbo may be tried later, and is not added before it was listened to.
 3. What calls do not have yet is in [Known issues](KNOWN_ISSUES.md).
 
+## Results in the chat (#340)
+
+- [#340](https://github.com/nvndy27/ghost-bot/issues/340) results in the chat: try it on Windows with a real reply from Claude, Codex and Antigravity. Look there at the line counts of Claude and Codex edits, and at a PDF and a Word file opened in their app.
+- [#340](https://github.com/nvndy27/ghost-bot/issues/340) output of commands in the chat: with a real Codex, watch a command that runs longer than a second and see that its lines appear; with Claude and Codex, let a test fail and look at the exit code; send a prompt to a terminal and look at the card when it is done.
+
 ## Overnight track (#259)
 
 - [#262](https://github.com/nvndy27/ghost-bot/issues/262): A1/A2 are integrated. Verify exact combined A1+A2+A3 Linux/Windows gates, all 16 manifest-bound screenshots, normal-user mock regression, and migration/installed acceptance before merge/release. The standalone A3 head ca954d53 has green hosted gates; it is not substitute evidence for the combined head.

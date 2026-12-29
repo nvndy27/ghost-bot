@@ -8,6 +8,26 @@
 
 - Call a bot on Windows: press the phone over the chat and talk. It listens and speaks on your computer, in ten voices, and what is said is in the chat. Voices are in Settings, Voice calls: six Vietnamese ones that also say English words, four English ones, each with a sample, and a slider for the speed. The model can be changed on the card, the Computer bar has a phone too, and a call that is over is one row in the chat.
 
+- A file a bot gives you is a card with a small page of the file itself. Open shows it beside the chat as it is meant to be seen: Markdown, tables, notebooks, pictures, sound and video. Several files stand side by side.
+
+- Pictures from the project show in the chat. They used to be a link.
+
+- A page running on your computer gets a card with Open, a list of links becomes rows, and long addresses are shown short.
+
+- Copy is always visible on code and tables, and a table can be saved as CSV.
+
+- A reply that edited code lists the files, with Review changes and, for Claude and Codex, the lines added and removed.
+
+- A PDF, Word, Excel or PowerPoint file opens from its card in the app you use for it.
+
+- What a command printed is a dark screen in a card, with Copy output and Send to terminal. A command that failed stands open in the reply with its exit code, and a long output opens whole beside the chat.
+
+- A command that runs longer than a second has its own card with its time and, for Codex, its last lines as they come.
+
+- When a terminal agent finishes, the chat shows a card, such as "Codex 4 finished", instead of a "Terminal result" line on your side. Terminal output sent with your message can be opened under it.
+
+- Your messages are neutral grey, chat text is one step larger, and a chat with one bot no longer repeats its name over every reply.
+
 - A bot moves only when it has something to say. Ready stands still and blinks; Thinking looks up; Working reads along a line; Needs you hops once and keeps its eyes wide; Done smiles for a moment; Problem sinks. All bots used to float the whole time.
 
 - The list shows Working once a bot writes or uses a tool, and Problem when its reply failed. It used to say Thinking for the first and Ready for the second.
