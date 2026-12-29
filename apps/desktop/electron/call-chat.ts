@@ -47,6 +47,8 @@ export class CallChat {
   private now: Follow | null = null
   private line: Promise<unknown> = Promise.resolve()
   private closed = false
+  /** What is said in one call is one row in the chat later. */
+  private readonly call = randomUUID()
 
   constructor(options: CallChatOptions) { this.options = options }
 
@@ -99,7 +101,7 @@ export class CallChat {
       return
     }
     const computer = await this.options.canUseComputer(botId).catch(() => false)
-    const { run } = await query('/runs', StartRunResponseSchema, { method: 'POST', body: { sessionId: session.id, idempotencyKey: randomUUID(), text, spoken: { computer } }, timeoutMs: 60_000 })
+    const { run } = await query('/runs', StartRunResponseSchema, { method: 'POST', body: { sessionId: session.id, idempotencyKey: randomUUID(), text, spoken: { computer, call: this.call } }, timeoutMs: 60_000 })
     this.follow({ ask, botId, sessionId: session.id, runId: run.id, seq: 0 })
   }
 

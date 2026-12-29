@@ -1,15 +1,18 @@
 import { app, globalShortcut, ipcMain, screen, session, shell, type BrowserWindow } from 'electron'
 import { CallAskSchema, CallOrderSchema, CallShownSchema, CallSizeSchema, type CallAnswer, type CallBot, type CallOrder, type CallShown, type CallSize, type CallSound } from '@ghost-bot/shared-types/call'
-import { BotsListResponseSchema } from '@ghost-bot/shared-types/ipc'
+import { DesktopModelRefSchema, DesktopProviderSchema, type DesktopModelRef } from '@ghost-bot/shared-types/desktop-control'
+import { BotRecordSchema, BotsListResponseSchema, type BotRecord } from '@ghost-bot/shared-types/ipc'
 import { z } from 'zod'
 import { CallChat } from './call-chat.js'
 import { floating, type ComputerBar, type ComputerBarOptions } from './computer-bar.js'
 import { callBounds } from './computer-place.js'
+import { modelPatch, readModels } from './provider-models.js'
 import type { Speech, SpeechProgram } from './speech.js'
 
 export const MUTE_KEY = 'Control+Alt+M'
 const id = z.string().min(1).max(200)
 const pcm = z.instanceof(Uint8Array).refine(value => value.byteLength > 0 && value.byteLength <= 64_000 && value.byteLength % 2 === 0)
+const botOf = ({ id, name, avatar, runtimeId, modelId }: BotRecord): CallBot => ({ id, name, avatar, runtimeId, modelId })
 export interface CallsOptions extends Pick<ComputerBarOptions, 'query' | 'main' | 'load' | 'trusted' | 'guard' | 'preloads'> {
   speech: Speech
   computer: () => ComputerBar | null
@@ -31,20 +34,22 @@ export class Calls {
 
   constructor(options: CallsOptions) {
     this.options = options
-    const { trusted, main, speech } = options
+    const { trusted, main } = options
     const handle = (name: string, from: () => BrowserWindow | null, run: (raw: unknown) => unknown) => ipcMain.handle('ghost:call:' + name, (event, raw) => {
       if (this.closed || !trusted(event, from())) throw new Error('Call request unauthorized')
       return run(raw)
     })
     const on = (name: string, from: () => BrowserWindow | null, run: (raw: unknown) => void) => ipcMain.on('ghost:call:' + name, (event, raw) => { if (!this.closed && trusted(event, from())) run(raw) })
     const card = () => this.card
-    handle('available', main, () => speech.models.view().available)
+    handle('available', main, () => this.can())
     handle('start', main, raw => this.start(id.parse(raw)))
     handle('order', main, raw => { this.order(CallOrderSchema.parse(raw)) })
     handle('state', main, () => this.shown)
     on('in-chat', main, raw => { this.inChat = z.boolean().parse(raw); this.place() })
 
     handle('bot', card, () => this.bot)
+    handle('models', card, raw => readModels(options.query, DesktopProviderSchema.parse(raw)))
+    handle('pick-model', card, raw => this.pickModel(DesktopModelRefSchema.parse(raw)))
     handle('connect', card, () => this.connect())
     handle('ask', card, raw => { void this.talk().ask(CallAskSchema.parse(raw)) })
     handle('stop-answer', card, () => this.chat?.stop())
@@ -94,15 +99,29 @@ export class Calls {
   private tellMain(): void { this.main()?.webContents.send('ghost:call:shown', this.shown) }
   private send(name: string, value: unknown): void { if (this.card && !this.card.isDestroyed()) this.card.webContents.send('ghost:call:' + name, value) }
 
-  private async start(botId: string): Promise<void> {
-    // A second call would need a second pair of ears.
-    if (this.shown) { this.reveal(); return }
-    if (!this.options.speech.models.view().available) throw new Error('Calls work in the Windows app only.')
+  can(): boolean { return this.options.speech.models.view().available }
+
+  /** The bot's own model, as if it was chosen in its chat: calls and typed messages are one conversation. */
+  private async pickModel(model: DesktopModelRef): Promise<CallBot> {
+    const { query } = this.options, { bot } = this
+    if (!bot) throw new Error('This bot is not there any more.')
+    const [catalog, found] = await Promise.all([readModels(query, model.provider), this.find(bot.id)])
+    const changed = await query(`/bots/${encodeURIComponent(bot.id)}`, BotRecordSchema, { method: 'PATCH', body: modelPatch(found, model, catalog) })
+    this.main()?.webContents.send('ghost:call:bot-changed', changed)
+    return this.bot = botOf(changed)
+  }
+  private async find(botId: string): Promise<BotRecord> {
     const { bots } = await this.options.query('/bots', BotsListResponseSchema)
     const found = bots.find(bot => bot.id === botId)
     if (!found) throw new Error('This bot is not there any more.')
-    const { id, name, avatar, runtimeId, modelId } = found
-    this.bot = { id, name, avatar, runtimeId, modelId }
+    return found
+  }
+
+  async start(botId: string): Promise<void> {
+    // A second call would need a second pair of ears.
+    if (this.shown) { this.reveal(); return }
+    if (!this.can()) throw new Error('Calls work in the Windows app only.')
+    this.bot = botOf(await this.find(botId))
     if (!this.card || this.card.isDestroyed()) {
       this.kept = undefined
       const card = this.card = floating(this.options, 'call-preload.cjs', callBounds(this.area(), this.size), { title: 'Ghost Bot call' })

@@ -9,6 +9,7 @@ export type DesktopLevel = z.infer<typeof level>
 
 /** A model of one of the three providers, whichever bot uses it. */
 const modelRef = z.strictObject({ provider: DesktopProviderSchema, modelId: z.string().trim().min(1).max(200) })
+export const DesktopModelRefSchema = modelRef
 export type DesktopModelRef = z.infer<typeof modelRef>
 
 /** `model`: work with this one instead of the bot's own, this once. */
@@ -108,6 +109,10 @@ export interface FloatingBarBridge extends DesktopControlBridge {
   bots(): Promise<{ id: string; name: string; avatar: unknown; runtimeId: string; modelId: string }[]>
   /** The models of one provider. The first question may wait for its program to start. */
   models(provider: DesktopProvider): Promise<DesktopCatalog>
+  /** Whether this app can call at all. */
+  canCall(): Promise<boolean>
+  /** The card of the call takes the place of the bar. */
+  call(botId: string): Promise<void>
   /** The bot the main window asked to open the bar with. */
   onOpen(listener: (botId: string | null) => void): () => void
   /** The bar is as high as what it shows. */

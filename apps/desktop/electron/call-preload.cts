@@ -10,6 +10,8 @@ const CALL = 'ghost:call:', SPEECH = 'ghost:speech:', COMPUTER = 'ghost:desktop-
 const bridge: CallBridge = {
   onCall: listener => { void ipcRenderer.invoke(CALL + 'bot').then(listener, () => {}); return on(CALL + 'call', listener) },
   onOrder: listener => on(CALL + 'order', listener),
+  models: provider => ipcRenderer.invoke(CALL + 'models', provider),
+  pickModel: model => ipcRenderer.invoke(CALL + 'pick-model', model),
   speech: {
     onView: listener => { void ipcRenderer.invoke(SPEECH + 'view').then(listener, () => {}); return on(SPEECH + 'changed', listener) },
     choose: choice => ipcRenderer.invoke(SPEECH + 'choose', choice),

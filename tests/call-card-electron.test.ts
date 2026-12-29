@@ -52,6 +52,18 @@ async function checkCall(page: Page) {
   await shot(page, 'call-start')
   await status(/^Listening, 0:0/)
 
+  // Another model from the next answer on: the chat's menu, over the card.
+  await card.getByRole('button', { name: /^Model: .*Sonnet 5\.6$/ }).click()
+  await page.getByRole('option', { name: 'Opus 5.6' }).waitFor()
+  await shot(page, 'call-model')
+  await page.getByRole('option', { name: /Google AI/ }).click()
+  await page.getByText('Sign in to Antigravity first.').waitFor()
+  await page.getByRole('option', { name: /ChatGPT/ }).click()
+  await page.getByRole('option', { name: 'GPT-6 Luna' }).click()
+  await button('Model: GPT-6 Luna').waitFor()
+  assert.deepEqual((await asked(page)).filter(each => (each as { pick?: object }).pick), [{ pick: { provider: 'codex', modelId: 'gpt-6-luna' } }])
+  await status(/^Listening/)
+
   // Words show while they are said; the answer is heard sentence by sentence.
   await page.waitForFunction(() => (globalThis as OnStage).callStage.shown.pcm > 3)
   await stage(page, 'say', { kind: 'speech' }); await stage(page, 'say', { kind: 'partial', text: 'Kiểm tra xuất PDF' })

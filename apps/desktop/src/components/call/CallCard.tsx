@@ -1,17 +1,18 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
-import { ArrowUp, Check, CircleAlert, Keyboard, Minimize2, Phone, Play, Square, TriangleAlert, X } from 'lucide-react'
+import { ArrowUp, Check, ChevronDown, CircleAlert, Keyboard, Minimize2, Phone, Play, Square, TriangleAlert, X } from 'lucide-react'
 import type { AvatarConfig } from '@ghost-bot/avatar/presets'
 import type { CallBridge } from '@ghost-bot/shared-types/call'
-import type { DesktopSessionView } from '@ghost-bot/shared-types/desktop-control'
+import type { DesktopProvider, DesktopSessionView } from '@ghost-bot/shared-types/desktop-control'
 import { FIRST_VOICE, VOICES, type VoiceId } from '@ghost-bot/shared-types/speech'
 import type { AvatarStatus } from '../../types/workspace.ts'
 import { pointBot } from '../../state/avatarMotion.ts'
-import { doingNow, PROVIDERS, useNow } from '../../state/desktopSession.ts'
-import { formatModelDisplayName } from '../../state/modelDisplayName.ts'
+import { doingNow, PROVIDER_IDS, PROVIDERS, useNow } from '../../state/desktopSession.ts'
+import { lasted } from '../../state/callRanges.ts'
 import { BotAvatar } from '../BotAvatar.tsx'
 import { useReady } from '../computer/FloatingBar.tsx'
 import { ICON_SIZE, IconButton } from '../IconButton.tsx'
 import { ProviderMark } from '../ModelPicker.tsx'
+import { modelName, ProviderModels, readCatalogs, type Catalogs } from '../ProviderModels.tsx'
 import { sizeText } from '../VoiceSettings.tsx'
 import { CallController, isReady, isWaiting, TOLD, type CallScreen } from './controller.ts'
 import { DotGrid } from './DotGrid.tsx'
@@ -19,7 +20,6 @@ import type { GridMode } from './dots.ts'
 import { clock, EndButton, MuteButton, RoundButton } from './CallParts.tsx'
 
 const icon = { size: 18, 'aria-hidden': true } as const
-const lasted = (ms: number): string => { const all = Math.max(0, Math.floor(ms / 1000)); return all < 60 ? `${all}s` : `${Math.floor(all / 60)}m ${all % 60}s` }
 
 /** Voice and hearing before the first call, and where the sound goes. */
 function Setup({ screen, bridge, onStart }: { screen: CallScreen; bridge: CallBridge; onStart: () => void }) {
@@ -80,6 +80,8 @@ export function CallCard({ bridge }: { bridge: CallBridge }) {
   const [screen, setScreen] = useState<CallScreen | null>(null)
   const [typing, setTyping] = useState(false)
   const [text, setText] = useState('')
+  const [viewing, setViewing] = useState<DesktopProvider | null>(null)
+  const [catalogs, setCatalogs] = useState<Catalogs>({})
   const root = useRef<HTMLDivElement>(null)
   const [control, setControl] = useState<CallController | null>(null)
   useEffect(() => {
@@ -106,7 +108,15 @@ export function CallCard({ bridge }: { bridge: CallBridge }) {
   if (!screen || !control || !bot) return null
 
   const name = bot.name
-  const frame = (shape: 'card' | 'bar' | 'small', tone: 'ask' | 'bad' | undefined, body: ReactNode) => <div ref={root} className="gb-call-window" data-gaze-area="" data-shape={shape}>
+  const provider = PROVIDER_IDS.find(id => PROVIDERS[id].runtimeId === bot.runtimeId)
+  const model = provider ? { provider, modelId: bot.modelId } : null
+  const chooseModel = () => {
+    if (viewing) return setViewing(null)
+    setViewing(provider ?? 'claude')
+    readCatalogs(bridge.models, (id, catalog) => setCatalogs(old => ({ ...old, [id]: catalog })))
+  }
+  const frame = (shape: 'card' | 'bar' | 'small', tone: 'ask' | 'bad' | undefined, body: ReactNode) => <div ref={root} className="gb-call-window" data-gaze-area="" data-shape={shape} onKeyDown={event => { if (event.key === 'Escape') setViewing(null) }}>
+    {shape === 'card' && running && viewing && <ProviderModels catalogs={catalogs} viewing={viewing} onView={setViewing} model={model} onPick={next => { setViewing(null); void control.pickModel(next) }} />}
     <section className="gb-call" data-shape={shape} data-tone={tone} aria-label={`Call with ${name}`}>{body}</section></div>
   const face = (status: AvatarStatus, size: number) => <BotAvatar config={bot.avatar as AvatarConfig} status={status} size={size} motion={{ id: bot.id, as: 'full' }} />
   const colour = (bot.avatar as AvatarConfig).kind === 'custom' ? 'var(--gb-accent)' : (bot.avatar as { color: string }).color
@@ -129,6 +139,7 @@ export function CallCard({ bridge }: { bridge: CallBridge }) {
         <span className="gb-computer-actions"><button type="button" className="gb-btn" onClick={() => control.again()}><Phone size={14} aria-hidden="true" />Call again</button></span></div></>)
   }
 
+  const modelLabel = modelName(catalogs, { provider: provider ?? 'claude', modelId: bot.modelId })
   const waits = isWaiting(screen), deaf = screen.microphone !== 'open' && !view.muted
   const time = view.startedAt === null ? '' : clock(now - view.startedAt)
   const mode: GridMode = view.phase === 'connecting' || (view.phase === 'thinking' && !view.hearing) ? 'wait' : view.phase === 'speaking' ? 'out' : view.muted || deaf ? 'flat' : 'in'
@@ -175,7 +186,8 @@ export function CallCard({ bridge }: { bridge: CallBridge }) {
       onKeyDown={event => { if (event.key === 'Escape') setTyping(false) }} />
       <button type="submit" className={`gb-send-btn${text.trim() ? ' ready' : ''}`} aria-label="Send" title="Send" disabled={!text.trim()}><ArrowUp size={ICON_SIZE.sm} aria-hidden="true" /></button></form>}
     <footer className="gb-call-foot"><div><strong>{name}</strong><small role="status">{word}{time && `, ${time}`}</small></div>
-      <span className="gb-call-model" title={formatModelDisplayName(bot.modelId)}><ProviderMark runtimeId={bot.runtimeId} /></span>
+      <button type="button" className="gb-computer-pick" aria-label={`Model: ${modelLabel}`} title={`${modelLabel}. The next answer uses what you choose`} aria-haspopup="dialog" aria-expanded={Boolean(viewing)} onClick={chooseModel}>
+        <ProviderMark runtimeId={bot.runtimeId} /><span>{modelLabel}</span><ChevronDown size={12} aria-hidden="true" /></button>
       <RoundButton label="Type instead" pressed={typing} onClick={() => setTyping(!typing)}><Keyboard {...icon} /></RoundButton>
-      <RoundButton label="Make small" onClick={() => { setTyping(false); control.resize(true) }}><Minimize2 {...icon} /></RoundButton>{mute}{end}</footer></>)
+      <RoundButton label="Make small" onClick={() => { setTyping(false); setViewing(null); control.resize(true) }}><Minimize2 {...icon} /></RoundButton>{mute}{end}</footer></>)
 }

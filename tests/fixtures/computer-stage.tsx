@@ -24,6 +24,7 @@ const bridge = {
   bots: async () => BOTS,
   models: async (provider: string) => ({ ready: true, detail: '', models: provider === 'claude' ? [{ id: 'claude-sonnet-5-6', label: 'Sonnet 5.6' }, { id: 'opus', label: 'Opus 5.6' }]
     : provider === 'codex' ? [{ id: 'gpt-6.1-terra', label: 'GPT-6.1 Terra' }, { id: 'gpt-6-luna', label: 'GPT-6 Luna' }] : [{ id: 'gemini-helium', label: 'Gemini Helium' }] }),
+  canCall: async () => true, call: async (botId: string) => { sent.push({ call: botId }) },
   start: async (input: unknown) => { sent.push(input); return base },
   command: async (input: unknown) => { sent.push(input); return true },
   onSession: (listener: typeof tell) => { tell = listener; return () => {} },

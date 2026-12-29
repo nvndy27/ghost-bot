@@ -2,6 +2,11 @@
 
 Evidence for recent work, newest first. It says what was checked at the time, not how the app looks or should look now: that is [the design](DESIGN_SYSTEM.md). Entries for 0.2.42 and older are in [the 0.2.48 copy](https://github.com/nvndy27/ghost-bot/blob/v0.2.48/docs/PROGRESS.md).
 
+## A call is one row, its model, and a phone in the bar (#335), 2026-12-29
+
+- `tests/call-app-electron.test.ts`, the built app on Linux with stand-ins: the row is open during the call, folded after End call, and opens on a press. `tests/call-card-electron.test.ts`: another provider and model on the card. `tests/computer-bar-electron.test.ts`: the phone, and none while a bot works. `tests/call-chat.test.ts`: where a call begins and ends, one number for all of it, and that Accept edits, Auto and Full access never go along to another provider.
+- Not done: a change of model with real providers in a call, and any of it on Windows.
+
 ## KorvaTTS and Kokoro speak in calls (#335), 2026-12-29
 
 - Asked for by the maintainer in place of the eight Supertonic voices. KorvaTTS (Apache-2.0, six voices) runs in the helper that was there, as it has Supertonic's shape; `korva.rs` turns its voice files into the ones sherpa-onnx reads. Its makers go over a sentence 32 times and call 8 to 16 faster; here it is 12.

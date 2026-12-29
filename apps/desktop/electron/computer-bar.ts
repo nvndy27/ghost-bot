@@ -2,12 +2,13 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { app, BrowserWindow, globalShortcut, ipcMain, screen, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron'
 import { DesktopCommandSchema, DesktopGrantsSchema, DesktopHistorySchema, DesktopProviderSchema, DesktopSessionSchema, DesktopStatusSchema, DesktopWatchSchema, RevokeAppSchema,
-  StartDesktopSchema, type StartDesktop, type DesktopCatalog, type DesktopProvider, type DesktopSessionView, type OverlayView, type ScreenBox } from '@ghost-bot/shared-types/desktop-control'
-import { AntigravityStatusSchema, BotsListResponseSchema, ClaudePlanStatusSchema, RuntimeSnapshotSchema } from '@ghost-bot/shared-types/ipc'
+  StartDesktopSchema, type StartDesktop, type DesktopSessionView, type OverlayView, type ScreenBox } from '@ghost-bot/shared-types/desktop-control'
+import { BotsListResponseSchema } from '@ghost-bot/shared-types/ipc'
 import { z } from 'zod'
 import { barBounds, overlayView, type BarPlace } from './computer-place.js'
+import { readModels } from './provider-models.js'
 
-type Query = <T>(path: string, schema: z.ZodType<T>, options?: { method?: 'GET' | 'POST'; body?: unknown; timeoutMs?: number }) => Promise<T>
+export type Query = <T>(path: string, schema: z.ZodType<T>, options?: { method?: 'GET' | 'POST' | 'PATCH'; body?: unknown; timeoutMs?: number }) => Promise<T>
 export interface ComputerBarOptions {
   query: Query
   main: () => BrowserWindow | null
@@ -15,6 +16,8 @@ export interface ComputerBarOptions {
   call: () => { window: BrowserWindow | null; botId: string | null }
   /** Shows that call instead of the bar. False when there is none. */
   showCall: () => boolean
+  /** The phone of the bar. */
+  calls: { can: () => boolean; start: (botId: string) => Promise<void> }
   /** The same page as the main window; its bridge says which part it draws. */
   load: (window: BrowserWindow) => Promise<void>
   /** Whether a request comes from the untouched page of this window. */
@@ -94,7 +97,9 @@ export class ComputerBar {
     handle('open', async raw => { this.openFor = id.parse(raw); await this.show() })
     handle('notes', raw => { this.notes = z.boolean().parse(raw); this.draw() })
     handle('bots', () => this.readBots(), true)
-    handle('models', raw => this.readModels(DesktopProviderSchema.parse(raw)), true)
+    handle('models', raw => readModels(this.options.query, DesktopProviderSchema.parse(raw)), true)
+    handle('can-call', () => this.options.calls.can(), true)
+    handle('call', async raw => { await this.options.calls.start(id.parse(raw)); this.bar?.hide() }, true)
     handle('opened-for', () => this.openFor, true)
 
     const on = (name: string, run: (raw: unknown) => void) => ipcMain.on('ghost:desktop-control:' + name, (event, raw) => { if (!this.closed && this.options.trusted(event, this.bar)) run(raw) })
@@ -139,18 +144,6 @@ export class ComputerBar {
     const { bots } = await this.options.query('/bots', BotsListResponseSchema)
     this.bots = bots.map(({ id, name, avatar, runtimeId, modelId }) => ({ id, name, avatar, runtimeId, modelId }))
     return this.bots
-  }
-
-  /** The same lists the chat's model menu has. */
-  private async readModels(provider: DesktopProvider): Promise<DesktopCatalog> {
-    const { query } = this.options
-    if (provider === 'codex') {
-      const { status, authStatus, detail, models } = await query('/runtime/snapshot', RuntimeSnapshotSchema, { timeoutMs: 25_000 })
-      return { ready: status === 'available' && authStatus === 'connected', detail, models: models.map(({ id, label }) => ({ id, label })) }
-    }
-    const { ready, detail, models } = provider === 'claude' ? await query('/claude-plan/status', ClaudePlanStatusSchema, { timeoutMs: 20_000 })
-      : await query('/antigravity/status', AntigravityStatusSchema, { timeoutMs: 90_000 })
-    return { ready, detail, models: models.map(({ id, label }) => ({ id, label })) }
   }
 
   private window(preload: string, bounds: ScreenBox, more: Electron.BrowserWindowConstructorOptions): BrowserWindow {

@@ -81,7 +81,7 @@ export interface StartRunInput {
   text: string
   serviceTier?: string
   handoffSource?: {botId:string;runtimeId:string}
-  spoken?: { computer: boolean }
+  spoken?: { computer: boolean; call?: string }
   attachments?: IncomingAttachment[]
 }
 
@@ -1327,7 +1327,7 @@ export class RunOrchestrator {
         .run(
           userMessageId,
           input.sessionId,
-          serializeMessageContent(trimmedText, { ...(files ? { attachments: files.shown } : {}), ...(input.spoken ? { spoken: true } : {}) }),
+          serializeMessageContent(trimmedText, { ...(files ? { attachments: files.shown } : {}), ...(input.spoken ? { spoken: true, ...(input.spoken.call ? { call: input.spoken.call } : {}) } : {}) }),
           baseOrder + 1,
           now,
           now,

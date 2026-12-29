@@ -5,6 +5,9 @@ import { AnswerReader, CallChat } from '../apps/desktop/electron/call-chat.ts'
 import { callBounds } from '../apps/desktop/electron/computer-place.ts'
 import { soundOf } from '../apps/desktop/electron/speech-line.ts'
 import { personOnly } from '../apps/desktop/electron/person-only.ts'
+import { modelPatch } from '../apps/desktop/electron/provider-models.ts'
+import { callRanges, lasted } from '../apps/desktop/src/state/callRanges.ts'
+import type { ChatMessage } from '../apps/desktop/src/types/workspace.ts'
 import { columnOf } from '../apps/desktop/src/components/call/dots.ts'
 import type { CallAnswer } from '../packages/shared-types/call.ts'
 
@@ -59,7 +62,7 @@ const ask = (n: number, text: string) => ({ ask: n, botId: 'bot_1', text })
 test('what is said becomes a message in the open chat, and the answer comes back while it is written', async () => {
   const d = daemon()
   await d.chat.ask(ask(1, 'Chào bạn'))
-  assert.deepEqual([d.posts[0]!.path, d.posts[0]!.body.sessionId, d.posts[0]!.body.text, d.posts[0]!.body.spoken], ['/runs', 'ses_1', 'Chào bạn', { computer: false }])
+  assert.deepEqual([d.posts[0]!.path, d.posts[0]!.body.sessionId, d.posts[0]!.body.text, (d.posts[0]!.body.spoken as { computer: boolean }).computer], ['/runs', 'ses_1', 'Chào bạn', false])
   d.write('run_1', 'Chào '); await soon()
   assert.deepEqual(d.told, [{ ask: 1, kind: 'delta', text: 'Chào ' }])
   d.add('run_1', 'approval.requested', { title: 'Run a command' }); d.add('run_1', 'approval.resolved', { decision: 'approved' })
@@ -96,12 +99,14 @@ test('words over a working bot join its work, or end that answer where the model
 test('a task on the screen starts once the answer is whole, and not after stop', async () => {
   const d = daemon({ can: true })
   await d.chat.ask(ask(1, 'Mở Notepad'))
-  assert.deepEqual(d.posts[0]!.body.spoken, { computer: true })
+  const first = d.posts[0]!.body.spoken as { computer: boolean; call: string }
+  assert.deepEqual([first.computer, typeof first.call], [true, 'string'])
   d.write('run_1', 'On this computer: mở '); await soon()
   assert.deepEqual([d.told, d.tasks], [[], []])
   d.write('run_1', 'Notepad'); d.end('run_1'); await soon()
   assert.deepEqual([d.tasks, d.told.map(({ kind }) => kind)], [['mở Notepad'], ['computer', 'done']])
   await d.chat.ask(ask(2, 'Mở Paint'))
+  assert.deepEqual(d.posts.filter(({ path }) => path === '/runs')[1]!.body.spoken, first, 'the same call')
   d.write('run_2', 'On this computer: mở Paint'); await soon()
   await d.chat.stop()
   assert.deepEqual([d.tasks, d.told.at(-1)], [['mở Notepad'], { ask: 2, kind: 'done' }])
@@ -137,4 +142,26 @@ test('the dots follow the sound: from the face for the bot, to it for the person
 test('a bot that uses Ghost Bot cannot open the microphone', () => {
   assert.equal(personOnly('ghost:call:start', 'bot_1'), true)
   assert.equal(personOnly('ghost:call:order', 'end'), false)
+})
+
+test('a call in the chat goes from its first words to the answer to its last', () => {
+  const user = (id: string, more: object = {}) => ({ id, role: 'user', text: id, timestamp: '', ...more }) as ChatMessage
+  const bot = (id: string) => ({ id, role: 'assistant', text: id, timestamp: '' }) as ChatMessage
+  const one = { spoken: true, call: 'one' }, two = { spoken: true, call: 'two' }
+  const chat = [user('typed'), bot('a'), user('b', one), bot('c'), user('typed in between'), bot('d'), user('e', one), user('f', { steered: true }), bot('g'), user('h', two), bot('i'), user('typed'), bot('j')]
+  assert.deepEqual(callRanges(chat), [{ id: 'one', from: 2, to: 8 }, { id: 'two', from: 9, to: 10 }])
+  // Before calls had a number nothing folds.
+  assert.deepEqual(callRanges([user('x', { spoken: true }), bot('y')]), [])
+  assert.deepEqual([lasted(42_400), lasted(192_000)], ['42s', '3m 12s'])
+})
+
+test('another model in a call: an effort it has, and no mode that writes goes along to another provider', () => {
+  const catalog = { ready: true, detail: '', models: [{ id: 'm', label: 'M', efforts: ['low', 'high'], defaultEffort: 'high' }, { id: 'plain', label: 'P', efforts: [] }] }
+  const bot = { runtimeId: 'claude-plan', effort: 'medium', permission: 'full-access' } as const
+  assert.deepEqual(modelPatch(bot, { provider: 'claude', modelId: 'm' }, catalog), { modelId: 'm', effort: 'high' })
+  assert.deepEqual(modelPatch({ ...bot, effort: 'low' }, { provider: 'codex', modelId: 'm' }, catalog), { modelId: 'm', runtimeId: 'codex', permission: 'read-only' })
+  assert.deepEqual(modelPatch({ ...bot, permission: 'ask-approval' }, { provider: 'codex', modelId: 'plain' }, catalog), { modelId: 'plain', runtimeId: 'codex' })
+  assert.deepEqual(modelPatch({ ...bot, permission: 'ask-approval' }, { provider: 'antigravity', modelId: 'plain' }, catalog), { modelId: 'plain', runtimeId: 'antigravity-acp', permission: 'read-only' })
+  assert.throws(() => modelPatch(bot, { provider: 'claude', modelId: 'gone' }, catalog), /not there/)
+  assert.throws(() => modelPatch(bot, { provider: 'claude', modelId: 'm' }, { ...catalog, ready: false, detail: 'Sign in first.' }), /Sign in first/)
 })

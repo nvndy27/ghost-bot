@@ -3238,7 +3238,8 @@ app.whenReady().then(async () => {
       preloads: __dirname,
     }
     computerBar = new ComputerBar({ ...windows, placesFile: join(app.getPath('userData'), 'computer-bar.json'),
-      call: () => calls?.now ?? { window: null, botId: null }, showCall: () => calls?.reveal() ?? false })
+      call: () => calls?.now ?? { window: null, botId: null }, showCall: () => calls?.reveal() ?? false,
+      calls: { can: () => calls?.can() ?? false, start: async botId => { await calls?.start(botId) } } })
     // Hidden windows would keep the app running.
     mainWindow.on('closed', () => { calls?.close(); computerBar?.close() })
     const card = () => calls?.now.window ?? null

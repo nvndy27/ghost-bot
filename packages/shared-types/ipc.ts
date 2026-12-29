@@ -830,8 +830,8 @@ export const StartRunInputSchema = z
     text: z.string().trim().min(1).max(32_000),
     serviceTier: z.string().trim().min(1).max(32).optional(),
     handoffSource: z.object({botId:BotIdSchema,runtimeId:z.string().min(1).max(64)}).strict().optional(),
-    /** Said in a call: the answer is read aloud. `computer`: the bot can also use this computer. */
-    spoken: z.object({ computer: z.boolean() }).strict().optional(),
+    /** Said in a call: the answer is read aloud. `computer`: the bot can also use this computer. `call`: the same for all that is said in one call. */
+    spoken: z.object({ computer: z.boolean(), call: z.string().min(1).max(64).optional() }).strict().optional(),
     attachments: z.array(z.object({
       name: z.string().min(1).max(200),
       mime: z.string().max(100),

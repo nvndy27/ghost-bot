@@ -27,6 +27,7 @@ const bridge: GhostBotBridge = {
     start: botId => ipcRenderer.invoke(CALL + 'start', botId),
     order: order => ipcRenderer.invoke(CALL + 'order', order),
     onShown: listener => { void ipcRenderer.invoke(CALL + 'state').then(listener, () => {}); return on(CALL + 'shown', listener) },
+    onBot: listener => on(CALL + 'bot-changed', listener),
     onSaid: listener => on(CALL + 'said', listener),
     onShowBot: listener => on(CALL + 'show-bot', listener),
     inChat: value => ipcRenderer.send(CALL + 'in-chat', value),

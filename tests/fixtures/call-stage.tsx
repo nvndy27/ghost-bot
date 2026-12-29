@@ -1,7 +1,7 @@
 import { flushSync } from 'react-dom'
 import { createRoot } from 'react-dom/client'
 import type { CallAnswer, CallBot, CallBridge, CallOrder, CallShown, CallSound } from '@ghost-bot/shared-types/call'
-import type { DesktopSessionView } from '@ghost-bot/shared-types/desktop-control'
+import type { DesktopModelRef, DesktopSessionView } from '@ghost-bot/shared-types/desktop-control'
 import type { SpeechPackView, SpeechView } from '@ghost-bot/shared-types/speech'
 import { CallCard } from '../../apps/desktop/src/components/call/CallCard.tsx'
 import { CallStrip } from '../../apps/desktop/src/components/call/ChatCall.tsx'
@@ -27,6 +27,9 @@ const bridge = {
   onSound: (listener: (value: CallSound) => void) => { sounds.add(listener); return () => { sounds.delete(listener) } },
   speech: { onView: (listener: (view: SpeechView) => void) => { listeners.speech = listener as never; listener(view); return () => {} }, choose: ask('choose'), cancel: ask('cancel'), remove: ask('remove'), preview: async (voice: string) => { sent.push({ preview: voice }); return null } },
   computer: { command: async (value: unknown) => { sent.push(value); return true }, onSession: on('session'), onPointer: () => () => {} },
+  models: async (provider: string) => provider === 'antigravity' ? { ready: false, detail: 'Sign in to Antigravity first.', models: [] }
+    : { ready: true, detail: '', models: provider === 'claude' ? [{ id: 'claude-sonnet-5-6', label: 'Sonnet 5.6' }, { id: 'claude-opus-5-6', label: 'Opus 5.6' }] : [{ id: 'gpt-6-luna', label: 'GPT-6 Luna' }] },
+  pickModel: async (model: DesktopModelRef) => { sent.push({ pick: model }); return { ...bot, runtimeId: model.provider === 'codex' ? 'codex' : 'claude-plan', modelId: model.modelId } },
   connect: async () => { later({ kind: 'ready' }, 400) },
   hear: () => { shown.pcm += 1 }, forget: post('forget'), hush: post('hush'),
   // A soft tone as long as the sentence is worth.

@@ -29,7 +29,6 @@
 .gb-call-round:hover { background: var(--gb-surface); box-shadow: inset 0 0 0 99px var(--gb-surface-hover); }
 .gb-call-round[aria-pressed='true']:is(*, :hover) { background: var(--gb-text); color: var(--gb-panel); }
 .gb-call-round[data-tone='end']:is(*, :hover) { background: var(--gb-danger-fill); color: var(--gb-on-accent); }
-.gb-call-model { display: grid; flex: none; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--gb-surface); }
 .gb-call-note { margin: 0; color: var(--gb-muted); overflow-wrap: anywhere; }
 .gb-call-press { display: flex; align-items: center; gap: var(--gb-space-2); margin: 0; padding: 8px 12px; border-radius: 12px; background: var(--gb-surface); color: var(--gb-muted); font-size: var(--gb-text-xs); }
 .gb-call-answers { display: flex; align-items: center; gap: var(--gb-space-2); }
@@ -67,3 +66,14 @@
 .gb-call-said { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .gb-call-strip { flex: none; width: calc(100% - 52px); max-width: var(--gb-chat-column); margin: 0 auto 12px; }
 .gb-icon-btn.gb-call-on { background: var(--gb-accent-soft); color: var(--gb-accent); }
+.gb-call-window > .gb-computer-models { width: 480px; margin-left: 0; }
+.gb-call-foot > .gb-computer-pick { max-width: 160px; }
+/* A whole call in the chat. */
+.gb-call-row { display: flex; align-items: center; gap: var(--gb-space-2); width: 100%; min-height: 40px; padding: 0 var(--gb-space-3); border: 1px solid var(--gb-border); border-radius: 8px; background: var(--gb-surface); color: var(--gb-text); font-size: var(--gb-text-sm); text-align: left; }
+.gb-call-row:not(:disabled):hover { background: var(--gb-surface-hover); }
+.gb-call-row:disabled { opacity: 1; }
+.gb-call-row > strong { font-weight: 600; }
+.gb-call-row > :is(span, small) { color: var(--gb-muted); font-size: var(--gb-text-xs); font-variant-numeric: tabular-nums; }
+.gb-call-row > span { flex: 1; min-width: 0; }
+.gb-call-row > svg { flex: none; color: var(--gb-muted); }
+.gb-call-row[aria-expanded='true'] > svg:last-child { transform: rotate(90deg); }

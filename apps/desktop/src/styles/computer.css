@@ -22,7 +22,7 @@
 .gb-computer-good { color: var(--gb-success); }
 .gb-computer-ask { display: flex; align-items: flex-end; gap: var(--gb-space-1); min-height: 40px; }
 .gb-computer-ask > textarea { flex: 1; min-width: 0; min-height: 21px; margin: auto 0; padding: 5px 8px; border: 0; outline: 0; resize: none; background: none; color: var(--gb-text); font-size: var(--gb-text-md); line-height: 1.5; }
-.gb-computer-ask > .gb-send-btn { margin: 4px 0; }
+.gb-computer-ask > :is(.gb-send-btn, .gb-computer-call) { margin: 4px 0; }
 .gb-computer-pick { display: inline-flex; flex: none; align-items: center; gap: 6px; max-width: 200px; height: 32px; margin: 4px 0; padding: 0 8px; border: 0; border-radius: 8px; background: transparent; color: var(--gb-text); font-size: var(--gb-text-sm); }
 .gb-computer-pick:is(:hover, [aria-expanded='true']) { background: var(--gb-surface-active); }
 .gb-computer-pick > span:not(.gb-avatar) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

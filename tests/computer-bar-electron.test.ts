@@ -29,6 +29,8 @@ async function checkBar(page: Page) {
   assert.equal(await page.getByRole('option', { name: /GPT-6 Luna/ }).isDisabled(), true, 'not measured')
   await page.getByRole('option', { name: /Google AI/ }).click()
   await page.getByRole('option', { name: 'Gemini Helium' }).click()
+  await button('Call Researcher').click()
+  assert.deepEqual(await asked(page), [{ call: 'res' }])
   await bar.getByRole('textbox').fill('Export the note')
   await page.keyboard.press('Shift+Enter')
   await page.keyboard.press('Enter')
@@ -36,6 +38,7 @@ async function checkBar(page: Page) {
 
   // At work: the bot's face, its words and the buttons.
   await bar.getByText('Opening the Export menu').waitFor()
+  assert.equal(await button('Call Researcher').count(), 0)
   assert.equal(await bar.locator('.gb-avatar--computer').count(), 1)
   await button('Pause').click(); await button('Stop').click()
   await bar.getByRole('textbox').fill('PDF please'); await page.keyboard.press('Enter')

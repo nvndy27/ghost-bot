@@ -4,7 +4,7 @@
 
 - Computer use on Windows: a bot opens your apps, clicks and types in them while you watch, and stops for you before it sends, deletes, pays, installs or runs a command. Ctrl Alt G opens its bar; Esc twice stops it. For Claude Sonnet 5.6, GPT-6.1 Terra, GPT-6 Luna and Gemini Helium.
 
-- Call a bot on Windows: press the phone over the chat and talk. It listens and speaks on your computer, in ten voices, and what is said is in the chat. Voices are in Settings, Voice calls: six Vietnamese ones that also say English words, four English ones, each with a sample, and a slider for the speed.
+- Call a bot on Windows: press the phone over the chat and talk. It listens and speaks on your computer, in ten voices, and what is said is in the chat. Voices are in Settings, Voice calls: six Vietnamese ones that also say English words, four English ones, each with a sample, and a slider for the speed. The model can be changed on the card, the Computer bar has a phone too, and a call that is over is one row in the chat.
 
 - A bot moves only when it has something to say. Ready stands still and blinks; Thinking looks up; Working reads along a line; Needs you hops once and keeps its eyes wide; Done smiles for a moment; Problem sinks. All bots used to float the whole time.
 

@@ -200,6 +200,7 @@ function persistedToChatMessage(msg: PersistedMessage, activeRun?: RunRecord | n
       files: msg.meta?.attachments as Extract<ChatMessage, { role: 'user' }>['files'],
       steered: msg.meta?.steered === true,
       spoken: msg.meta?.spoken === true,
+      call: typeof msg.meta?.call === 'string' ? msg.meta.call : undefined,
       text: msg.text,
       timestamp,
       createdAt: msg.createdAt,
@@ -711,6 +712,14 @@ export function App({
     startPollingRun(botId, sessionId, run)
   }
   useEffect(() => window.ghostBot?.call?.onSaid((at) => { void saidInCall(at).catch(() => {}) }))
+  // Another model was chosen on the card of the call.
+  useEffect(() => window.ghostBot?.call?.onBot((record) => {
+    const old = bots.find((bot) => bot.id === record.id)
+    // The chat's own menu goes back to this mode with that provider.
+    if (old && old.runtimeId !== record.runtimeId) localStorage.setItem(`ghost-permission:${old.id}:${old.runtimeId}`, old.permission)
+    setBots((prev) => prev.map((bot) => (bot.id === record.id ? { ...bot, ...recordToWorkspaceBot(record) } : bot)))
+    reconcileBotSessionForRuntime(record.id, record.runtimeId)
+  }))
   useEffect(() => window.ghostBot?.call?.onShowBot((botId) => { if (botId !== activeBotId || activeTeamId) handleSelectBot(botId) }))
 
   const stopPollingRun = (runId: string) => {
@@ -3601,6 +3610,7 @@ export function App({
               footer={recovery}
               onContinue={hasBridge && activeSessionId ? text => void dispatchBridgePromptRef.current?.(activeBot.id, activeSessionId, text) : undefined}
               searchFocused={Boolean(hit)}
+              callSince={calls.call?.botId === activeBot.id ? calls.call.startedAt : undefined}
               messages={(hit?.sessionId===activeSessionId && windowForPick?.messages) || activeMessages}
               afterMessages={!chatSearch.active && <>
                 {visibleHandoffLinks.filter(link=>link.sourceBotId===activeBot.id&&link.sourceSessionId===activeSessionId&&bots.some(bot=>bot.id===link.targetBotId)).map(link=>

@@ -70,6 +70,8 @@ export type ChatMessage =
       steered?: boolean
       /** Said in a call. */
       spoken?: boolean
+      /** Which call: all of it is one row when it is over. */
+      call?: string
       text: string
       files?: { name: string; size: number; thumbnail?: string }[]
       timestamp: string

@@ -1,6 +1,6 @@
 import { CallSession, type CallTask, type CallView, type CallWords } from '@ghost-bot/voice'
 import type { CallAnswer, CallBot, CallBridge } from '@ghost-bot/shared-types/call'
-import type { DesktopCommand, DesktopSessionView } from '@ghost-bot/shared-types/desktop-control'
+import type { DesktopCommand, DesktopModelRef, DesktopSessionView } from '@ghost-bot/shared-types/desktop-control'
 import { VOICES, type SpeechView } from '@ghost-bot/shared-types/speech'
 import { voiceBot } from '../../state/avatarMotion.ts'
 import { isOver } from '../../state/desktopSession.ts'
@@ -115,6 +115,14 @@ export class CallController {
   command(command: DesktopCommand): void {
     this.set({ problem: '' })
     void this.bridge.computer.command(command).then(done => { if (!done) this.set({ problem: 'That was too late or too fast. Try again.' }) }, (error: unknown) => this.set({ problem: errorText(error, 'Ghost Bot did not take that.') }))
+  }
+  /** From the next answer on; the one that is spoken now goes on. */
+  async pickModel(model: DesktopModelRef): Promise<void> {
+    this.set({ problem: '' })
+    try {
+      const bot = await this.bridge.pickModel(model)
+      if (bot.id === this.screen.bot?.id) this.set({ bot })
+    } catch (error) { this.set({ problem: errorText(error, 'The model was not changed.') }) }
   }
   stopTask(): void {
     const { task } = this.screen

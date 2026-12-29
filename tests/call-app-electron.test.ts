@@ -49,7 +49,10 @@ test('The whole app: a call from the chat, heard and answered, with the card, th
     await card.getByRole('status').filter({ hasText: /^Talking/ }).waitFor()
     await card.getByRole('status').filter({ hasText: /^Listening/ }).waitFor()
     await page.getByText('Chào Dev, nghe rõ không?').first().waitFor()
-    await page.getByText('Said in a call').first().waitFor()
+    // Open while it goes on.
+    const row = page.locator('.gb-call-row')
+    await row.waitFor()
+    assert.deepEqual([await row.getAttribute('aria-expanded'), await row.isDisabled()], ['true', true])
     const strip = page.getByRole('region', { name: /^Call with / })
     await strip.waitFor()
     if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/app-chat.png` })
@@ -58,7 +61,14 @@ test('The whole app: a call from the chat, heard and answered, with the card, th
     await card.getByRole('status').filter({ hasText: /^Muted/ }).waitFor()
     await strip.getByRole('button', { name: /^End/ }).click()
     await strip.waitFor({ state: 'detached' })
-    await page.getByRole('button', { name: /^Call / }).waitFor()
+    await page.getByRole('button', { name: /^Call / }).and(page.locator('.gb-icon-btn')).waitFor()
+    // Over: one row, which a press opens.
+    const said = page.locator('.gb-user-turn', { hasText: 'Chào Dev, nghe rõ không?' })
+    await said.first().waitFor({ state: 'detached' })
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/app-folded.png` })
+    await row.click()
+    await said.first().waitFor()
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/app-unfolded.png` })
   } finally {
     await app.close()
     await rm(root, { recursive: true, force: true })

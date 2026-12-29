@@ -1,5 +1,6 @@
 import { z } from 'zod'
-import type { DesktopControlBridge } from './desktop-control.ts'
+import type { DesktopCatalog, DesktopControlBridge, DesktopModelRef, DesktopProvider } from './desktop-control.ts'
+import type { BotRecord } from './ipc.ts'
 import type { SpeechBridge } from './speech.ts'
 
 /** A bot in a call begins its answer with this to work in the apps on the screen. The rest of the answer is the task. */
@@ -52,6 +53,10 @@ export interface CallBridge {
   /** The bot to call, now and each time a call is asked for. */
   onCall(listener: (bot: CallBot | null) => void): () => void
   onOrder(listener: (order: CallOrder) => void): () => void
+  /** The models of one provider, as in the chat's menu. */
+  models(provider: DesktopProvider): Promise<DesktopCatalog>
+  /** The model this bot answers with from the next answer on, here and in its chat. */
+  pickModel(model: DesktopModelRef): Promise<CallBot>
   speech: SpeechBridge
   computer: Pick<DesktopControlBridge, 'command' | 'onSession' | 'onPointer'>
   /** Starts the program that hears and speaks. `ready` or `failed` follows. */
@@ -87,6 +92,8 @@ export interface CallStarter {
   onShown(listener: (state: CallShown | null) => void): () => void
   /** Something was said and is in this chat now. */
   onSaid(listener: (at: { botId: string; sessionId: string; runId: string }) => void): () => void
+  /** Another model was chosen on the card. */
+  onBot(listener: (bot: BotRecord) => void): () => void
   /** `Open in Ghost Bot`, on the card. */
   onShowBot(listener: (botId: string) => void): () => void
   /** The strip in the chat is on screen, so the card need not be. */
