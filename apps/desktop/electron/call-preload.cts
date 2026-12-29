@@ -31,6 +31,7 @@ const bridge: CallBridge = {
   hush: () => ipcRenderer.send(CALL + 'hush'),
   onSound: listener => on(CALL + 'sound', listener),
   ask: input => ipcRenderer.invoke(CALL + 'ask', input),
+  note: input => ipcRenderer.send(CALL + 'note', input),
   stopAnswer: () => ipcRenderer.invoke(CALL + 'stop-answer'),
   onAnswer: listener => on(CALL + 'answer', listener),
   show: state => ipcRenderer.send(CALL + 'show', state),

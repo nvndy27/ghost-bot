@@ -1,12 +1,12 @@
 import { app, globalShortcut, ipcMain, screen, session, shell, type BrowserWindow } from 'electron'
-import { CallAskSchema, CallOrderSchema, CallShownSchema, CallSizeSchema, type CallAnswer, type CallBot, type CallOrder, type CallShown, type CallSize, type CallSound } from '@ghost-bot/shared-types/call'
+import { CallAskSchema, CallNoteSchema, CallOrderSchema, CallShownSchema, CallSizeSchema, type CallAnswer, type CallBot, type CallOrder, type CallShown, type CallSize, type CallSound } from '@ghost-bot/shared-types/call'
 import { DesktopModelRefSchema, DesktopProviderSchema, type DesktopModelRef } from '@ghost-bot/shared-types/desktop-control'
 import { BotRecordSchema, BotsListResponseSchema, type BotRecord } from '@ghost-bot/shared-types/ipc'
 import { z } from 'zod'
 import { CallChat } from './call-chat.js'
 import { floating, type ComputerBar, type ComputerBarOptions } from './computer-bar.js'
 import { callBounds } from './computer-place.js'
-import { modelPatch, readModels, RUNTIMES } from './provider-models.js'
+import { KeptModes, modelPatch, readModels, RUNTIMES } from './provider-models.js'
 import type { Speech, SpeechProgram } from './speech.js'
 
 export const MUTE_KEY = 'Control+Alt+M'
@@ -30,7 +30,9 @@ export class Calls {
   private size: CallSize = { width: 424, height: 220, corner: false }
   private kept: { middle: number; bottom: number } | undefined
   private inChat = false
-  private readonly permissions = new Map<string, BotRecord['permission']>()
+  private readonly modes = new KeptModes()
+  /** When the voice of this call was first there. */
+  private since: number | null = null
   private closed = false
 
   constructor(options: CallsOptions) {
@@ -53,6 +55,7 @@ export class Calls {
     handle('pick-model', card, raw => this.pickModel(DesktopModelRefSchema.parse(raw)))
     handle('connect', card, () => this.connect())
     handle('ask', card, raw => { void this.talk().ask(CallAskSchema.parse(raw)) })
+    on('note', card, raw => { const { botId, text } = CallNoteSchema.parse(raw); void this.talk().note(botId, text) })
     handle('stop-answer', card, () => this.chat?.stop())
     on('hear', card, raw => this.program?.hear(pcm.parse(raw)))
     on('forget', card, () => this.program?.forget())
@@ -107,10 +110,8 @@ export class Calls {
     const { query } = this.options, { bot } = this
     if (!bot) throw new Error('This bot is not there any more.')
     const [catalog, found] = await Promise.all([readModels(query, model.provider), this.find(bot.id)])
-    // Antigravity cannot ask, so a bot only reads there. Going back gives it what it had.
-    const kept = (runtime: string) => `${found.id} ${runtime}`
-    this.permissions.set(kept(found.runtimeId), found.permission)
-    const changed = await query(`/bots/${encodeURIComponent(bot.id)}`, BotRecordSchema, { method: 'PATCH', body: modelPatch(found, model, catalog, this.permissions.get(kept(RUNTIMES[model.provider]))) })
+    const changed = await query(`/bots/${encodeURIComponent(bot.id)}`, BotRecordSchema, { method: 'PATCH', body: modelPatch(found, model, catalog, this.modes.leave(found, RUNTIMES[model.provider])) })
+    this.modes.arrive(changed)
     this.main()?.webContents.send('ghost:call:bot-changed', changed)
     return this.bot = botOf(changed)
   }
@@ -163,6 +164,7 @@ export class Calls {
     const tell = (sound: CallSound) => this.send('sound', sound)
     this.program = this.options.speech.open(tell)
     if (!this.program) throw new Error('Choose a voice first.')
+    this.since ??= Date.now()
     if (!globalShortcut.isRegistered(MUTE_KEY) && !globalShortcut.register(MUTE_KEY, () => this.order('mute'))) console.error('Another program uses Ctrl Alt M, so it does not mute calls.')
   }
 
@@ -183,8 +185,9 @@ export class Calls {
   private over(): void {
     this.program?.close()
     this.program = null
-    this.chat?.close()
+    this.chat?.close(this.since === null ? 0 : Date.now() - this.since)
     this.chat = null
+    this.since = null
     globalShortcut.unregister(MUTE_KEY)
     if (this.shown) { this.shown = null; this.tellMain() }
   }

@@ -72,6 +72,8 @@ export type ChatMessage =
       spoken?: boolean
       /** Which call: all of it is one row when it is over. */
       call?: string
+      /** How long that call was, on its last words. */
+      callMs?: number
       text: string
       files?: { name: string; size: number; thumbnail?: string }[]
       timestamp: string

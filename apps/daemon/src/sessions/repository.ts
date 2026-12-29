@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { conversationTitle } from './title.ts'
 import type { DatabaseHandle } from '../db/client.ts'
 import { DaemonError, redactSecrets, redactStructuredValue } from '../errors.ts'
+import type { CallNoteInput } from '@ghost-bot/shared-types/ipc'
 import { toolResult } from '@ghost-bot/shared-types/tool-result'
 import { ACTIVE_RUN_STATUSES } from '../execution/state-machine.ts'
 import type { RunStatus } from '../execution/state-machine.ts'
@@ -378,6 +379,24 @@ export class SessionRepository {
       readAtMap[sessionId] = new Date().toISOString()
       this.writeSessionReadAtMap(readAtMap)
       return { agentId, activeSessionId: sessionId }
+    })
+  }
+
+  /** Words of a call that have no answer in the chat, and how long the call was, on the last of its words. */
+  noteCall(sessionId: string, { call, text, ms }: CallNoteInput): boolean {
+    if (this.getSession(sessionId).archivedAt !== null) return false
+    const { sqlite } = this.dbHandle, now = new Date().toISOString()
+    return this.dbHandle.transaction(() => {
+      if (text) sqlite.prepare(`INSERT INTO messages (id, session_id, role, content_json, seq_order, status, created_at, updated_at, run_id)
+        SELECT ?, ?, 'user', ?, COALESCE(MAX(seq_order), 0) + 1, 'complete', ?, ?, NULL FROM messages WHERE session_id = ?`)
+        .run(`msg_${randomUUID()}`, sessionId, serializeMessageContent(text, { steered: true, spoken: true, call }), now, now, sessionId)
+      if (!ms) return Boolean(text)
+      const last = sqlite.prepare(`SELECT id, content_json FROM messages WHERE session_id = ? AND role = 'user' AND json_extract(content_json, '$.meta.call') = ?
+        ORDER BY seq_order DESC LIMIT 1`).get(sessionId, call) as { id: string; content_json: string } | undefined
+      if (!last) return false
+      const content = parseMessageContent(last.content_json)
+      sqlite.prepare('UPDATE messages SET content_json = ?, updated_at = ? WHERE id = ?').run(serializeMessageContent(content.text, { ...content.meta, callMs: ms }), now, last.id)
+      return true
     })
   }
 

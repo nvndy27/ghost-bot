@@ -1,9 +1,9 @@
 import { asksEveryStep, isBrowser, isEditor, isFiles, isGuarded, isMessenger, isTerminal } from './apps.ts'
 import type { Act } from './command.ts'
-import { doubtOf, onlyShows } from './shell.ts'
+import { doubtOf, isEveryday, onlyShows } from './shell.ts'
 
 // Three sources can each make a step ask: the model's own flag, the name Windows gives the control, and this word list.
-// None of them can make a step stop asking.
+// None of them can make a step stop asking, but the model's flag does not count for plain typing and everyday commands.
 
 export interface ElementInfo { name: string; role: string; password: boolean }
 /** `every`: each click and key asks. `risky`: only steps this file doubts. */
@@ -120,7 +120,7 @@ export function assess(command: Act, element: ElementInfo | null, asked: AskLeve
     const doubt = !run ? null : run.text === null ? 'This runs what stands in the terminal' : LINE.test(run.text) ? 'This runs more than one command' : onlyShows(run.text) ? null : doubtOf(run.text)
     if (doubt) return { level: 'ask', reason: doubt, ...(run!.text ? { text: run!.text } : {}) }
     if (keys && !run && (!QUIET.has(keys) || LOUD_IN_TERMINAL.has(keys))) return { level: 'ask', reason: `Press ${keys}` }
-    return command.risky && run ? { level: 'ask', reason: 'The bot marked this as risky', ...(run.text ? { text: run.text } : {}) } : everyStep
+    return command.risky && run && !isEveryday(run.text ?? '') ? { level: 'ask', reason: 'The bot marked this as risky', ...(run.text ? { text: run.text } : {}) } : everyStep
   }
   // Going to a page or searching sends nothing of the person's; Enter in any other field may.
   const finds = keys === 'enter' && isBrowser(place.exe) && has(element?.name ?? '', FINDS)

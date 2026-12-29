@@ -34,7 +34,7 @@ const bridge = {
   hear: () => { shown.pcm += 1 }, forget: post('forget'), hush: post('hush'),
   // A soft tone as long as the sentence is worth.
   speak: (id: number, text: string) => { sent.push({ speak: text }); later({ kind: 'spoken', id, rate: 16_000, pcm: new Uint8Array(Int16Array.from({ length: voiceMs * 16 }, (_, i) => Math.sin(i / 9) * 7000 * Math.abs(Math.sin(i / 1500))).buffer) }, 20) },
-  ask: ask('ask'), stopAnswer: ask('stop-answer'), show: (state: CallShown) => { shown.now = state }, over: post('over'), close: post('close'), resize: () => {},
+  ask: ask('ask'), note: note => { sent.push({ note }) }, stopAnswer: ask('stop-answer'), show: (state: CallShown) => { shown.now = state }, over: post('over'), close: post('close'), resize: () => {},
   openGhostBot: post('open'), openMicrophoneSettings: post('settings'),
 } as unknown as CallBridge
 export const say = (sound: CallSound) => later(sound)

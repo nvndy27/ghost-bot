@@ -17,7 +17,8 @@ function CallTurn({ said, held, children }: { said: ChatMessage[]; held: boolean
   const [chosen, setChosen] = useState(false)
   const open = held || chosen
   const first = said[0]!, last = said.at(-1)!
-  const length = Date.parse((last.role === 'assistant' && last.endedAt) || last.createdAt || '') - Date.parse(first.createdAt ?? '')
+  // Kept when it ended. A call from before that, or one that was cut off, is as long as its messages.
+  const length = said.reduce((ms, each) => (each.role === 'user' && each.callMs) || ms, 0) || Date.parse((last.role === 'assistant' && last.endedAt) || last.createdAt || '') - Date.parse(first.createdAt ?? '')
   return <>
     <button type="button" className="gb-call-row" aria-expanded={open} disabled={held} onClick={() => setChosen(!chosen)}>
       <Phone size={ICON_SIZE.sm} aria-hidden="true" /><strong>Call</strong>

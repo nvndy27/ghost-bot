@@ -116,9 +116,9 @@ export class CallController {
   resize(small: boolean): void { localStorage.setItem(SHAPE, small ? 'bar' : 'card'); this.set({ small }) }
   hangUp(): void { if (this.session) this.session.hangUp(); else this.bridge.close() }
   again(): void { this.set({ view: null, heard: '', small: isSlim() }); this.start() }
-  command(command: DesktopCommand): void {
+  command(command: DesktopCommand, taken?: () => void): void {
     this.set({ problem: '' })
-    void this.bridge.computer.command(command).then(done => { if (!done) this.set({ problem: 'That was too late or too fast. Try again.' }) }, (error: unknown) => this.set({ problem: errorText(error, 'Ghost Bot did not take that.') }))
+    void this.bridge.computer.command(command).then(done => { if (!done) this.set({ problem: 'That was too late or too fast. Try again.' }); else taken?.() }, (error: unknown) => this.set({ problem: errorText(error, 'Ghost Bot did not take that.') }))
   }
   /** From the next answer on; the one that is spoken now goes on. */
   async pickModel(model: DesktopModelRef): Promise<void> {
@@ -174,7 +174,10 @@ export class CallController {
 
   private readonly task: CallTask = {
     state: () => { const { task } = this.screen; return !task || isOver(task.phase) ? 'none' : task.phase === 'app' || task.phase === 'approval' ? 'card' : 'working' },
-    tell: text => { const { task } = this.screen; if (task) this.command({ sessionId: task.id, command: 'tell', text: text.slice(0, 4000) }) },
+    tell: said => {
+      const { task } = this.screen, text = said.slice(0, 4000)
+      if (task) this.command({ sessionId: task.id, command: 'tell', text }, () => this.bridge.note({ botId: task.botId, text }))
+    },
     stop: () => this.stopTask(),
   }
   private taskOf(bot: CallBot | null, task: DesktopSessionView | null): DesktopSessionView | null { return task && task.botId === bot?.id && !isOver(task.phase) ? task : null }

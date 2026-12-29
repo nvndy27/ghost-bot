@@ -2,6 +2,12 @@
 
 Evidence for recent work, newest first. It says what was checked at the time, not how the app looks or should look now: that is [the design](DESIGN_SYSTEM.md). Entries for 0.2.42 and older are in [the 0.2.48 copy](https://github.com/nvndy27/ghost-bot/blob/v0.2.48/docs/PROGRESS.md).
 
+## Three faults from the second run on Windows (#335), 2026-12-29
+
+- ca0a1f8 on the maintainer's Windows: Notepad and a terminal open and are written in without a question; a delete asks, Deny leaves the file and an empty line; a new wish typed in the middle of a task is followed from the next line; the call is the bar of 360 by 56.
+- Wrong there, fixed here, not tried there again: GPT-6 Luna marks `dir` as risky, so it asked; a Codex bot with a writing mode was left on Read only after Antigravity and back; the row of a call said 3 s for 67 s and missed what was said to the task.
+- `tests/chat-steer.test.ts`, `tests/call-chat.test.ts`, `tests/call-card-electron.test.ts`, `packages/computer-use/tests/desktop-session.test.ts` cover each.
+
 ## Fewer questions, and a slim call (#335), 2026-12-29
 
 - From the maintainer after the first run of 30369af on their Windows: writing in Notepad asked, and the call card (504 by 385) hid too much. Bots on "ask" had every step asked, and Codex bots have no other mode.

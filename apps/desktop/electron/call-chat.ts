@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { ON_THIS_COMPUTER, type CallAnswer } from '@ghost-bot/shared-types/call'
-import { BotsListResponseSchema, CancelRunResponseSchema, RunEventsResponseSchema, RunRecordSchema, SessionRecordSchema, SessionsListResponseSchema, StartRunResponseSchema, SteerRunResponseSchema } from '@ghost-bot/shared-types/ipc'
+import { BotsListResponseSchema, CallNoteResponseSchema, CancelRunResponseSchema, RunEventsResponseSchema, RunRecordSchema, SessionRecordSchema, SessionsListResponseSchema, StartRunResponseSchema, SteerRunResponseSchema } from '@ghost-bot/shared-types/ipc'
 import type { z } from 'zod'
 
 type Query = <T>(path: string, schema: z.ZodType<T>, options?: { method?: 'GET' | 'POST'; body?: unknown; timeoutMs?: number }) => Promise<T>
@@ -8,7 +8,7 @@ export interface CallChatOptions {
   query: Query
   tell: (answer: CallAnswer) => void
   /** Something was said and is in this chat now. */
-  said: (at: { botId: string; sessionId: string; runId: string }) => void
+  said: (at: { botId: string; sessionId: string; runId: string | null }) => void
   canUseComputer: (botId: string) => Promise<boolean>
   useComputer: (botId: string, task: string) => Promise<void>
   pollMs?: number
@@ -49,6 +49,8 @@ export class CallChat {
   private closed = false
   /** What is said in one call is one row in the chat later. */
   private readonly call = randomUUID()
+  /** The chats that have words of this call. */
+  private readonly chats = new Map<string, string>()
 
   constructor(options: CallChatOptions) { this.options = options }
 
@@ -66,8 +68,26 @@ export class CallChat {
     if (this.now) await this.cancel(this.now)
   }
 
+  /** Said to the task on the screen, which answers there. */
+  note(botId: string, text: string): Promise<void> {
+    const work = this.line.then(async () => { await this.keep((await this.session(botId)).id, botId, { text }) }).catch(() => {})
+    this.line = work
+    return work
+  }
+
   /** The call is over: the answer goes on in the chat without a voice. */
-  close(): void { this.closed = true }
+  close(ms: number): void {
+    this.closed = true
+    const length = Math.round(ms)
+    if (length > 0) void this.line.then(() => Promise.all([...this.chats].map(([sessionId, botId]) => this.keep(sessionId, botId, { ms: length })))).catch(() => {})
+  }
+
+  private async keep(sessionId: string, botId: string, what: { text: string } | { ms: number }): Promise<void> {
+    const { kept } = await this.options.query(`/sessions/${encodeURIComponent(sessionId)}/call`, CallNoteResponseSchema, { method: 'POST', body: { call: this.call, ...what } })
+    if (!kept) return
+    this.chats.set(sessionId, botId)
+    this.options.said({ botId, sessionId, runId: null })
+  }
 
   private async cancel(follow: Follow): Promise<void> {
     follow.stopped = true
@@ -102,6 +122,7 @@ export class CallChat {
     }
     const computer = await this.options.canUseComputer(botId).catch(() => false)
     const { run } = await query('/runs', StartRunResponseSchema, { method: 'POST', body: { sessionId: session.id, idempotencyKey: randomUUID(), text, spoken: { computer, call: this.call } }, timeoutMs: 60_000 })
+    this.chats.set(session.id, botId)
     this.follow({ ask, botId, sessionId: session.id, runId: run.id, seq: 0 })
   }
 

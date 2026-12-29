@@ -201,6 +201,7 @@ function persistedToChatMessage(msg: PersistedMessage, activeRun?: RunRecord | n
       steered: msg.meta?.steered === true,
       spoken: msg.meta?.spoken === true,
       call: typeof msg.meta?.call === 'string' ? msg.meta.call : undefined,
+      callMs: typeof msg.meta?.callMs === 'number' ? msg.meta.callMs : undefined,
       text: msg.text,
       timestamp,
       createdAt: msg.createdAt,
@@ -698,14 +699,15 @@ export function App({
 
   // What is said in a call is a message here, and its answer is shown while it is written.
   const calls = useCalls()
-  const saidInCall = async ({ botId, sessionId, runId }: { botId: string; sessionId: string; runId: string }) => {
+  const saidInCall = async ({ botId, sessionId, runId }: { botId: string; sessionId: string; runId: string | null }) => {
     const bridge = window.ghostBot
     if (!bridge) return
-    const run = await bridge.getRun(runId)
+    const run = runId ? await bridge.getRun(runId) : null
     if (!(sessionsByBotRef.current[botId] ?? []).some((session) => session.id === sessionId)) {
       const { sessions } = await listBotConversations(bridge, botId)
       setSessionsByBot((prev) => ({ ...prev, [botId]: sessions }))
     }
+    if (!run) return refreshSessionMessages(sessionId)
     setActiveSessionByBot((prev) => (prev[botId] === sessionId ? prev : { ...prev, [botId]: sessionId }))
     setActiveRunBySession((prev) => ({ ...prev, [sessionId]: run }))
     await refreshSessionMessages(sessionId, run)

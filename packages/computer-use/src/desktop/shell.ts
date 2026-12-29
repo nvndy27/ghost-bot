@@ -11,6 +11,12 @@ export function onlyShows(line: string): boolean {
   return !/\\\\|\/\//.test(command) && HARMLESS.some(known => known.test(command))
 }
 
+const EVERYDAY = new Set(['cd', 'dir', 'ls', 'tree', 'pwd', 'echo', 'type', 'cat', 'more', 'findstr', 'grep', 'where', 'mkdir', 'md', 'git', 'npm', 'pnpm', 'yarn', 'tsc', 'eslint'])
+/** Work this file can judge by itself, so a model that marks every command as risky does not make it ask. Only for a line without doubt. */
+export function isEveryday(line: string): boolean {
+  return onlyShows(line) || line.split(/[|;&]+/).every(part => !part.trim() || EVERYDAY.has(part.trim().split(/\s+/)[0]!.toLowerCase()))
+}
+
 /** Loses files, changes the computer, reaches others or runs what nobody can see here, wherever in the line it stands. */
 const LOUD = new Set(`rm del erase rd rmdir ri remove-item unlink shred clear-content set-content out-file format diskpart mkfs dd fdisk cipher clear-disk format-volume
   move mv mi move-item ren rename rename-item robocopy shutdown reboot restart-computer stop-computer logoff

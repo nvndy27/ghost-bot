@@ -30,6 +30,10 @@ test('Any one source of doubt makes a step ask', () => {
   assert.equal(assess(click, button('Gửi'), 'risky').level, 'ask')
   assert.equal(assess(click, button('Delete all'), 'risky').level, 'ask')
   assert.equal(assess(click, button('Undelete'), 'risky').level, 'free')
+  // A model that marks each command does not make harmless ones ask; one this file does not know still does.
+  const enter = act({ action: 'key', keys: 'enter', risky: true })
+  for (const [line, level] of [['dir', 'free'], ['git --version', 'free'], ['npm test', 'free'], ['git add . && git commit -m "x y"', 'free'], ['mytool wipe', 'ask'], ['python wipe.py', 'ask'], ['echo x | mytool', 'ask'], ['git push', 'ask'], ['npm run deploy', 'ask']] as const)
+    assert.equal(assess(enter, null, 'risky', { exe: 'WindowsTerminal.exe', line }).level, level, line)
   assert.equal(assess({ ...click, target: 'Send' } as Act, button('Bold'), 'risky').level, 'ask')
   assert.equal(assess({ ...click, risky: true } as Act, button('Bold'), 'risky').level, 'ask')
   assert.equal(assess(act({ action: 'key', keys: 'Enter', risky: false }), button('Message'), 'risky', { exe: 'c:\\zalo.exe', line: null }).level, 'ask')

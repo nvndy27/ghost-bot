@@ -26,6 +26,8 @@ export const CallOrderSchema = z.enum(['mute', 'end', 'show'])
 export type CallOrder = z.infer<typeof CallOrderSchema>
 
 export const CallAskSchema = z.strictObject({ ask: z.number().int().positive(), botId: id, text: z.string().trim().min(1).max(32_000) })
+/** What was said to a task on the screen: it has no answer of its own. */
+export const CallNoteSchema = CallAskSchema.omit({ ask: true })
 export const CallSizeSchema = z.strictObject({ width: z.number().min(100).max(1200), height: z.number().min(40).max(2000), corner: z.boolean() })
 export type CallSize = z.infer<typeof CallSizeSchema>
 
@@ -71,6 +73,8 @@ export interface CallBridge {
   onSound(listener: (sound: CallSound) => void): () => void
   /** Words in the bot's ordinary chat. */
   ask(input: z.infer<typeof CallAskSchema>): Promise<void>
+  /** Said to the task on the screen, so the chat has it as well. */
+  note(input: z.infer<typeof CallNoteSchema>): void
   /** Ends what the bot does in the chat. */
   stopAnswer(): Promise<void>
   onAnswer(listener: (answer: CallAnswer) => void): () => void
@@ -90,8 +94,8 @@ export interface CallStarter {
   start(botId: string): Promise<void>
   order(order: CallOrder): Promise<void>
   onShown(listener: (state: CallShown | null) => void): () => void
-  /** Something was said and is in this chat now. */
-  onSaid(listener: (at: { botId: string; sessionId: string; runId: string }) => void): () => void
+  /** Something was said and is in this chat now. `runId`: the answer to it, if it gets one. */
+  onSaid(listener: (at: { botId: string; sessionId: string; runId: string | null }) => void): () => void
   /** Another model was chosen on the card. */
   onBot(listener: (bot: BotRecord) => void): () => void
   /** `Open in Ghost Bot`, on the card. */

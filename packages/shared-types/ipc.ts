@@ -857,6 +857,11 @@ export const RunIdParamsSchema = z.object({ runId: RunIdSchema }).strict()
 export const SteerRunBodySchema = z.object({ text: z.string().trim().min(1).max(32_000) }).strict()
 export const SteerRunResponseSchema = z.object({ accepted: z.boolean() })
 
+/** `text`: said to a task on the screen, kept without an answer. `ms`: the call is over and was this long. */
+export const CallNoteInputSchema = z.object({ call: z.string().min(1).max(64), text: z.string().trim().min(1).max(32_000).optional(), ms: z.number().int().positive().max(7 * 86_400_000).optional() }).strict()
+export const CallNoteResponseSchema = z.object({ kept: z.boolean() })
+export type CallNoteInput = z.infer<typeof CallNoteInputSchema>
+
 export const CancelRunResponseSchema = z.object({
   run: RunRecordSchema,
   alreadyTerminal: z.boolean(),

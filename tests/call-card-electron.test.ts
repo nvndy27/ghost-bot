@@ -134,6 +134,11 @@ async function checkCall(page: Page) {
   await stage(page, 'session', {})
   await card.getByText('Clicking Export').waitFor()
   await shot(page, 'call-work')
+  // What is said to the task is kept in the chat.
+  await stage(page, 'say', { kind: 'final', text: 'thêm trang bìa' })
+  await page.waitForFunction(() => (globalThis as OnStage).callStage.sent.some(each => (each as { note?: object }).note))
+  assert.deepEqual((await asked(page)).filter(each => (each as { note?: object }).note || (each as { command?: string }).command),
+    [{ sessionId: 's', command: 'tell', text: 'thêm trang bìa' }, { note: { botId: 'dev', text: 'thêm trang bìa' } }])
   await button('Stop').click()
   assert.deepEqual((await asked(page)).at(-1), { sessionId: 's', command: 'stop' })
   await stage(page, 'slowVoice', 200)

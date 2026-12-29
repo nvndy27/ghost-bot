@@ -5,7 +5,7 @@ import { AnswerReader, CallChat } from '../apps/desktop/electron/call-chat.ts'
 import { callBounds } from '../apps/desktop/electron/computer-place.ts'
 import { soundOf } from '../apps/desktop/electron/speech-line.ts'
 import { personOnly } from '../apps/desktop/electron/person-only.ts'
-import { modelPatch } from '../apps/desktop/electron/provider-models.ts'
+import { KeptModes, modelPatch } from '../apps/desktop/electron/provider-models.ts'
 import { callRanges, lasted } from '../apps/desktop/src/state/callRanges.ts'
 import type { ChatMessage } from '../apps/desktop/src/types/workspace.ts'
 import { columnOf } from '../apps/desktop/src/components/call/dots.ts'
@@ -46,6 +46,7 @@ function daemon(options: { steers?: boolean; can?: boolean; open?: object | null
     if (path.startsWith('/sessions?')) return { sessions: options.open === null ? [] : [session], activeSessionId: options.open === null ? null : 'ses_1', total: 1 }
     if (path === '/sessions') return { ...session, id: 'ses_new' }
     if (path === '/runs') { const made = `run_${runs.size + 1}`; runs.set(made, { status: 'running', events: [] }); return { run: record(made), deduplicated: false, userMessageId: 'u', assistantMessageId: 'a' } }
+    if (path.endsWith('/call')) return { kept: true }
     if (what === 'steer') return { accepted: options.steers === true }
     if (what === 'cancel') { runs.get(id)!.status = 'cancelled'; return { run: record(id), alreadyTerminal: false } }
     if (what === 'events') { const after = Number(/afterSeq=(\d+)/.exec(path)![1]); const events = runs.get(id)!.events.filter(event => event.seq > after); return { events, hasMore: false, lastSeq: events.at(-1)?.seq ?? after } }
@@ -114,6 +115,31 @@ test('a task on the screen starts once the answer is whole, and not after stop',
   assert.equal(d.told.at(-1)!.kind, 'failed')
 })
 
+test('words to a task on the screen and the length of the call go to the chat', async () => {
+  const d = daemon()
+  await d.chat.note('bot_1', 'viết xin chào')
+  d.chat.close(67_000.4); await soon()
+  const calls = d.posts.map(({ body }) => body.call)
+  assert.deepEqual(d.posts, [{ path: '/sessions/ses_1/call', body: { call: calls[0], text: 'viết xin chào' } }, { path: '/sessions/ses_1/call', body: { call: calls[0], ms: 67_000 } }])
+  assert.deepEqual(d.said, ['ses_1 null', 'ses_1 null'])
+  const silent = daemon()
+  silent.chat.close(5000); await soon()
+  assert.deepEqual(silent.posts, [])
+})
+
+test('a bot that goes to another provider and back in a call has its mode again', () => {
+  const modes = new KeptModes()
+  const at = (runtimeId: string, permission: 'workspace' | 'read-only' | 'full-access') => ({ id: 'b', runtimeId, permission })
+  assert.equal(modes.leave(at('codex', 'workspace'), 'antigravity-acp'), undefined)
+  modes.arrive(at('antigravity-acp', 'read-only'))
+  assert.equal(modes.leave(at('antigravity-acp', 'read-only'), 'codex'), 'workspace')
+  modes.arrive(at('codex', 'workspace'))
+  // Changed in its settings meanwhile: that is what the person wants now.
+  assert.equal(modes.leave(at('codex', 'read-only'), 'antigravity-acp'), undefined)
+  modes.arrive(at('antigravity-acp', 'read-only'))
+  assert.equal(modes.leave(at('antigravity-acp', 'read-only'), 'codex'), 'read-only')
+})
+
 test('lines of the program that hears and speaks', () => {
   assert.deepEqual(soundOf('{"event":"final","text":"xin chào","ms":3}'), { kind: 'final', text: 'xin chào' })
   assert.deepEqual(soundOf('{"id":2,"rate":44100,"pcm":"AQA="}'), { kind: 'spoken', id: 2, rate: 44100, pcm: new Uint8Array([1, 0]) })
@@ -164,7 +190,8 @@ test('another model in a call: an effort it has, and no mode that writes goes al
   assert.deepEqual(modelPatch({ ...bot, permission: 'ask-approval' }, { provider: 'antigravity', modelId: 'plain' }, catalog), { modelId: 'plain', runtimeId: 'antigravity-acp', permission: 'read-only' })
   const read = { ...bot, runtimeId: 'antigravity-acp', permission: 'read-only' } as const
   assert.equal(modelPatch(read, { provider: 'codex', modelId: 'plain' }, catalog, 'ask-approval').permission, 'ask-approval', 'back to what it had there')
-  for (const before of [undefined, 'full-access', 'workspace', 'read-only'] as const) assert.equal(modelPatch(read, { provider: 'codex', modelId: 'plain' }, catalog, before).permission, undefined)
+  assert.equal(modelPatch(read, { provider: 'codex', modelId: 'plain' }, catalog, 'workspace').permission, 'workspace')
+  for (const before of [undefined, 'read-only'] as const) assert.equal(modelPatch(read, { provider: 'codex', modelId: 'plain' }, catalog, before).permission, undefined)
   assert.throws(() => modelPatch(bot, { provider: 'claude', modelId: 'gone' }, catalog), /not there/)
   assert.throws(() => modelPatch(bot, { provider: 'claude', modelId: 'm' }, { ...catalog, ready: false, detail: 'Sign in first.' }), /Sign in first/)
 })

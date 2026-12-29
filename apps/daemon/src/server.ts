@@ -58,6 +58,7 @@ import {
   RoutineTaskParamSchema,
   RunIdSchema,
   SteerRunBodySchema,
+  CallNoteInputSchema,
   SearchKnowledgeDocsInputSchema,
   SearchMemoriesIpcInputSchema,
   AgentIdParamsSchema,
@@ -2560,6 +2561,15 @@ export class GhostBotDaemon {
             })
           }
           sendJson(res, 200, sessionRepo.unarchiveSession(idCheck.data))
+          return
+        }
+
+        const sessionCallMatch = /^\/sessions\/([^/]+)\/call$/.exec(url.pathname)
+        if (req.method === 'POST' && sessionCallMatch) {
+          const idCheck = SessionIdSchema.safeParse(decodeURIComponent(sessionCallMatch[1]))
+          const body = CallNoteInputSchema.safeParse(await readJsonBody(req))
+          if (!idCheck.success || !body.success) throw new DaemonError('VALIDATION_ERROR', 'Invalid words of a call', { statusCode: 400 })
+          sendJson(res, 200, { kept: sessionRepo.noteCall(idCheck.data, body.data) })
           return
         }
 
