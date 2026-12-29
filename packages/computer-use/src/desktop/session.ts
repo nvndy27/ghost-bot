@@ -501,6 +501,8 @@ export class DesktopSession {
         if (error instanceof Ended || model !== this.model) { await this.guard(Promise.resolve()); return null }
         await this.chat?.close().catch(() => {})
         this.chat = null
+        // One slip. Nothing ran: the connection has no tools, and it was closed.
+        if (error instanceof ModelError && error.kind === 'tool' && ++bad < this.limits.badReplies) { correction = 'You have no tools here. Reply with one JSON command as text.'; continue }
         this.message = error instanceof ModelError ? error.message : `${model.label} stopped answering.`
         await this.wait('blocked')
         return null

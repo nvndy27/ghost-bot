@@ -87,6 +87,11 @@ const LOUD = new Set(['delete', 'shift+delete', 'ctrl+d', 'ctrl+enter', 'alt+ent
 const LEADS = ['list item', 'link', 'hyperlink', 'tab item', 'tree item', 'edit', 'search box', 'mục danh sách', 'siêu kết nối', 'mục tab', 'mục cây', 'chỉnh sửa']
 /** Pressing these moves the cursor or shows another part. */
 const PLACES = ['edit', 'document', 'tab item', 'scroll bar', 'title bar', 'chỉnh sửa', 'tài liệu', 'mục tab', 'thanh cuộn', 'thanh tiêu đề']
+/** These only open a menu, and are the names of ordinary ones. */
+const MENU_ROLES = ['menu item', 'mục menu']
+const MENUS = ['file', 'edit', 'view', 'format', 'insert', 'tools', 'window', 'help', 'tệp', 'chỉnh sửa', 'xem', 'định dạng', 'chèn', 'công cụ', 'cửa sổ', 'trợ giúp']
+/** In a text editor these work on the text, which Undo brings back. */
+const ON_TEXT = ['format', 'replace']
 const FINDS = ['search', 'address bar', 'address and search bar', 'tìm kiếm', 'thanh địa chỉ']
 
 /** What Enter would run. Null: typing or keys that run nothing. */
@@ -139,12 +144,15 @@ export function assess(command: Act, element: ElementInfo | null, asked: AskLeve
   }
   // Models mark plain typing too. By itself it sends and loses nothing.
   const harmless = !place.ghost && !isGuarded(place.exe) && ((command.action === 'type' && !(LINE.test(command.text) && sends)) || (keys !== null && QUIET.has(keys)))
+  // Not in Explorer, where Format empties a disk.
+  if (command.action === 'click' && level === 'risky' && !place.ghost && !isFiles(place.exe) && !isBrowser(place.exe)
+    && MENU_ROLES.includes(element?.role.toLowerCase() ?? '') && MENUS.some(menu => plain(element!.name) === ` ${menu} `)) return { level: 'free' }
   // Models mark a click on the page or on a tab too. A browser's page can hang anything on these.
   const settles = command.action === 'click' && command.button === 'left' && !place.ghost && !isGuarded(place.exe) && !isBrowser(place.exe) && !isMessenger(place.exe)
     && !asksEveryStep(place.exe) && PLACES.includes(element?.role.toLowerCase() ?? '')
   if (command.risky && !harmless && !settles) return { level: 'ask', reason: 'The bot marked this as risky' }
   if (command.action === 'drag' && isFiles(place.exe)) return { level: 'ask', reason: 'This can move files' }
-  const word = finds ? undefined : has(`${element?.name ?? ''} ${command.action === 'key' ? '' : command.target}`, place.ghost ? [...WORDS, ...GHOST_WORDS] : WORDS)
+  const word = finds ? undefined : has(`${element?.name ?? ''} ${command.action === 'key' ? '' : command.target}`, place.ghost ? [...WORDS, ...GHOST_WORDS] : isEditor(place.exe) ? WORDS.filter(each => !ON_TEXT.includes(each)) : WORDS)
     ?? (command.action === 'click' ? WHOLE.find(whole => [element?.name ?? '', command.target].some(text => plain(text) === ` ${whole} `)) : undefined)
   if (word) return { level: 'ask', reason: `The control says “${word}”` }
   if (place.ghost && !element?.name && command.action !== 'key') return { level: 'ask', reason: 'Windows does not say what this control is' }

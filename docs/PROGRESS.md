@@ -9,6 +9,8 @@ Evidence for recent work, newest first. It says what was checked at the time, no
 
 - Seen on Windows with b614dbe and fixed: a wish written while the model was thinking was lost when its reply was that the task is done (now that reply is dropped and the model hears the wish; a new chat of the same task hears it again); the row of a call counted 4 s of getting ready; words said over the bot were not shown while it thought.
 
+- Also from there: opening the Format menu of Notepad asked twice, and now menus open without a question (Format in Explorer still asks); a model that reached for a tool stopped the task at once, and now it is told so once in a new chat before the task waits.
+
 ## Three faults from the second run on Windows (#335), 2026-12-29
 
 - ca0a1f8 on the maintainer's Windows: Notepad and a terminal open and are written in without a question; a delete asks, Deny leaves the file and an empty line; a new wish typed in the middle of a task is followed from the next line; the call is the bar of 360 by 56.

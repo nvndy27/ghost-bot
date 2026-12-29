@@ -22,6 +22,9 @@ test('what a review found: commands and buttons that did harm unasked', () => {
     'Set-MpPreference -DisableRealtimeMonitoring 1', 'Add-MpPreference -ExclusionPath x', 'Enable-PSRemoting', 'Disable-NetAdapter x', 'systemreset', 'slmgr /upk', 'bcdboot x', 'fsutil x', 'sdelete a', 'copy /y a b', 'cp a b', 'xcopy a b /Y', 'Copy-Item a b', 'dir | tee a', 'ac a b', 'clc a', 'sed -i s/a/b/ x', 'New-Item a -Force', 'vercel --prod', 'redis-cli flushall', 'python manage.py flush', 'php artisan migrate:fresh']
   for (const line of asks) assert.ok(doubtOf(line) !== null, line)
   for (const line of ['Get-ChildItem env:', 'dir env:']) assert.equal(onlyShows(line), false, line)
+  const menu = (name: string, exe: string, risky = true) => assess(act({ action: 'click', x: 1, y: 1, target: `${name} menu`, risky }), { name, role: 'menu item', password: false }, 'risky', { exe, line: null }).level
+  assert.deepEqual([menu('Format', 'notepad.exe'), menu('File', 'x.exe'), menu('Format...', 'explorer.exe', false), menu('Delete', 'notepad.exe', false), menu('Uninstall', 'x.exe', false), menu('Format', 'chrome.exe')], ['free', 'free', 'ask', 'ask', 'ask', 'ask'])
+  assert.equal(assess(act({ action: 'click', x: 1, y: 1, target: 'Format', risky: false }), { name: 'Format', role: 'button', password: false }, 'risky', { exe: 'notepad.exe', line: null }).level, 'free')
   const press = (name: string) => assess(act({ action: 'click', x: 1, y: 1, risky: false }), { name, role: 'button', password: false }, 'risky', { exe: 'x.exe', line: null }).level
   for (const name of ['Empty Recycle Bin', 'Empty', 'Dọn sạch Thùng rác', 'Làm trống', 'Order now', 'Đặt món', 'Đặt vé', 'Đặt phòng', 'Book now', 'Chuyển', 'Nạp', 'Có', 'Clear history', 'Unfriend', 'Hủy kết bạn', 'Leave group', 'Rời nhóm', 'Call', 'Gọi', 'Comment', 'Bình luận', 'Upload', 'Tải lên', 'Vứt vào thùng rác']) assert.equal(press(name), 'ask', name)
   for (const name of ['Save', 'Lưu', 'Open', 'OK', 'Bold', 'Run', 'Next', 'File', 'Call history', 'Chuyển đổi', 'Có 3 mục', 'Comments (3)', 'New document', 'Recycle Bin']) assert.equal(press(name), 'free', name)
@@ -400,6 +403,20 @@ test('What the person writes while the model thinks is never lost', async () => 
   await s.session.run()
   assert.equal(s.opened(), 2)
   assert.match(s.prompts[2]!, /Make it red instead/)
+})
+
+test('A model that reaches for a tool is told once more, and then it stops', async () => {
+  const tool = () => new ModelError('tool', 'Codex tried to use a tool, which Computer use does not allow.')
+  const slip = setup([tool(), click, done])
+  await slip.session.run()
+  assert.deepEqual([slip.session.view().phase, slip.helper.acts.length, slip.opened()], ['done', 1, 2])
+  assert.match(slip.prompts[1]!, /You have no tools here/)
+  const again = setup(Array.from({ length: 9 }, tool))
+  const run = again.session.run()
+  await until(() => again.session.view().phase === 'blocked')
+  assert.ok(again.prompts.length <= 3)
+  again.session.stop()
+  await run
 })
 
 test('Stops by itself at the time limit, and refuses an app that runs as administrator', async () => {
