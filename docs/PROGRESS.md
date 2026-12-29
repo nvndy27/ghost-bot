@@ -9,6 +9,12 @@ Evidence for recent work, newest first. It says what was checked at the time, no
 - Offline: `packages/computer-use/tests/desktop-session.test.ts` (23), `tests/picture-chats.test.ts` (4, stand-in CLIs), `tests/computer-use-bench.test.ts` (4), `tests/desktop-control.test.ts` (8, the real daemon with a stand-in helper), `packages/voice/tests/call.test.ts` (9).
 - Not run: a real model, a real microphone or voice, the maintainer's Windows. `make-cases.ts` drew its 22 pictures; no question was sent.
 
+## Bot motion in a call and at the computer (#335, section 7), 2026-12-29
+
+- Using the computer, Listening and Talking on `BotAvatar`, and the eyes on the mouse in a call. Not seen in the app yet: the floating bar and the call card, which set these statuses, are still to be made.
+- `tests/bot-motion-electron.test.ts`, "in a call and at the computer": the real avatar drawn over the built app at 64 and 22 px and as an uploaded picture. Its pointer outside the window, the mouse ignored meanwhile, the tilt, loudness 1, 0 and unknown, reduced motion. `tests/bot-motion.test.ts`: at most 20 loudness changes a second.
+- Not run: Windows, more than one screen or a scale other than 100%, a real voice.
+
 ## Bot motion (#337), 2026-12-29
 
 - `tests/bot-motion-electron.test.ts` (3, the built app, with the run held in each state): the motion of every status in the list and over the chat, none replayed after changing chats, the tilt kept, Done back to Ready, ended replies still; the eyes in an empty chat and on the row pointed at, back after 3 s, none with reduced motion. `tests/bot-motion.test.ts` (4): twelve bots never blink together.
