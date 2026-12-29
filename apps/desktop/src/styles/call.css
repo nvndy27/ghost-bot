@@ -38,6 +38,8 @@
 .gb-call-every { display: flex; align-items: center; gap: var(--gb-space-2); color: var(--gb-muted); font-size: var(--gb-text-xs); }
 .gb-call-text { max-height: 120px; margin: 0; padding: 8px; overflow: auto; border-radius: 8px; background: var(--gb-surface); font-size: var(--gb-text-xs); white-space: pre-wrap; overflow-wrap: anywhere; }
 .gb-call-voices { display: grid; grid-template-columns: 88px repeat(4, 1fr); align-items: center; gap: var(--gb-space-2); }
+.gb-call-voices[data-language='vi'] { grid-template-columns: 88px repeat(3, 1fr); }
+.gb-call-voices[data-language='vi'] > span { grid-row: span 2; align-self: start; line-height: 32px; }
 .gb-call-voices > span { color: var(--gb-muted); }
 .gb-call-voices > .gb-btn { justify-content: center; }
 .gb-call-voices > .gb-btn[aria-checked='true'] { box-shadow: inset 0 0 0 1px var(--gb-accent); background: var(--gb-accent-soft); }

@@ -1,20 +1,20 @@
 import { useEffect, useRef, useState } from 'react'
 import { Pause, Play, Trash2 } from 'lucide-react'
-import { VOICES, type SpeechBridge, type SpeechPackId, type SpeechPackView, type SpeechView, type VoiceId } from '@ghost-bot/shared-types/speech'
-import enAnna from '../assets/voices/en-anna.mp3'
-import enJack from '../assets/voices/en-jack.mp3'
-import enKate from '../assets/voices/en-kate.mp3'
-import enLeo from '../assets/voices/en-leo.mp3'
-import viLan from '../assets/voices/vi-lan.mp3'
-import viMai from '../assets/voices/vi-mai.mp3'
-import viMinh from '../assets/voices/vi-minh.mp3'
-import viNam from '../assets/voices/vi-nam.mp3'
+import { FIRST_VOICE, SPEED, VOICES, type SpeechBridge, type SpeechPackId, type SpeechPackView, type SpeechView, type VoiceId } from '@ghost-bot/shared-types/speech'
+import emma from '../assets/voices/bf_emma.mp3'
+import george from '../assets/voices/bm_george.mp3'
+import heart from '../assets/voices/af_heart.mp3'
+import michael from '../assets/voices/am_michael.mp3'
 import { errorText } from '../state/userText.ts'
 import { ICON_SIZE, IconButton } from './IconButton.tsx'
 import { ConfirmInline, RowMenu, SettingRow, SettingsGroup, StateDot } from './SettingsParts.tsx'
 
-const SAMPLES: Record<VoiceId, string> = { 'vi-mai': viMai, 'vi-lan': viLan, 'vi-minh': viMinh, 'vi-nam': viNam, 'en-anna': enAnna, 'en-kate': enKate, 'en-jack': enJack, 'en-leo': enLeo }
-const LANGUAGES = [['vi', 'Vietnamese voices'], ['en', 'English voices']] as const
+/** For before the download. KorvaTTS has recordings of its own to fetch. */
+const SAMPLES: Partial<Record<VoiceId, string>> = { af_heart: heart, am_michael: michael, bf_emma: emma, bm_george: george }
+const ENGINES = [
+  ['korva', 'Vietnamese voices', 'KorvaTTS', 'One voice says the whole sentence, English words too.', 'all six voices'],
+  ['kokoro', 'English voices', 'Kokoro', 'For English only.', 'all four voices'],
+] as const
 const HEARING = [
   ['light', 'Light', 'Fast. Vietnamese only, and weak at English words in between.'],
   ['accurate', 'Accurate', 'Slower. Vietnamese and English, also mixed in one sentence.'],
@@ -40,43 +40,76 @@ function Progress({ name, pack, onCancel }: { name: string; pack: SpeechPackView
   </span>
 }
 
-export function VoiceSettings({ view, onError, speech = window.ghostBot?.speech }: { view: SpeechView; onError: (message: string) => void; speech?: Pick<SpeechBridge, 'choose' | 'cancel' | 'remove'> }) {
-  const [playing, setPlaying] = useState<VoiceId | null>(null)
+export function VoiceSettings({ view, onError, speech = window.ghostBot?.speech }: { view: SpeechView; onError: (message: string) => void; speech?: Pick<SpeechBridge, 'choose' | 'cancel' | 'remove' | 'preview'> }) {
+  const [playing, setPlaying] = useState<{ id: VoiceId; ready: boolean } | null>(null)
   const [asking, setAsking] = useState<SpeechPackId | null>(null)
-  const sound = useRef<HTMLAudioElement | null>(null)
-  useEffect(() => () => sound.current?.pause(), [])
   const { choice, packs } = view
+  const [speed, setSpeed] = useState(choice.speed)
+  useEffect(() => setSpeed(choice.speed), [choice.speed])
+  const sound = useRef<{ stop: () => void } | null>(null)
+  useEffect(() => () => sound.current?.stop(), [])
   const run = (work: Promise<void> | undefined) => { void work?.catch((error: unknown) => onError(errorText(error, 'That did not work. Try again.'))) }
 
-  const play = (id: VoiceId) => {
-    sound.current?.pause()
-    if (playing === id) return setPlaying(null)
-    const audio = sound.current = new Audio(SAMPLES[id])
-    audio.onended = () => setPlaying(null)
-    setPlaying(id)
-    void audio.play().catch(() => { if (sound.current === audio) setPlaying(null) })
+  /** One at a time: the one before stops, also while it is still being made. */
+  const play = async (id: VoiceId) => {
+    const again = playing?.id === id
+    sound.current?.stop()
+    if (again) return
+    const audio = new Audio()
+    let url = ''
+    const mine = { stop: () => { audio.pause(); URL.revokeObjectURL(url); if (sound.current === mine) { sound.current = null; setPlaying(null) } } }
+    sound.current = mine
+    setPlaying({ id, ready: false })
+    try {
+      const made = await speech?.preview(id)
+      if (sound.current !== mine) return
+      if (made) url = URL.createObjectURL(new Blob([made.wav as Uint8Array<ArrayBuffer>], { type: 'audio/wav' }))
+      const from = url || SAMPLES[id]
+      if (!from) return mine.stop()
+      audio.src = from
+      // The player keeps the pitch.
+      audio.defaultPlaybackRate = audio.playbackRate = made?.atSpeed ? 1 : speed
+      audio.onended = mine.stop
+      await audio.play()
+      if (sound.current === mine) setPlaying({ id, ready: true })
+    } catch (error) {
+      if (sound.current !== mine) return
+      mine.stop()
+      onError(errorText(error, 'This voice could not be played.'))
+    }
   }
   const remove = (id: SpeechPackId, name: string) => asking === id
     ? <ConfirmInline question={`Delete ${sizeText(packs[id].disk)}?`} action="Delete" onCancel={() => setAsking(null)} onConfirm={() => { setAsking(null); run(speech?.remove(id)) }} />
     : <RowMenu label={`More for ${name}`} actions={[{ icon: Trash2, label: 'Delete download', danger: true, onSelect: () => setAsking(id) }]} />
 
-  const voices = packs.voices
   return <>
     <p className="gb-set-note">Calls are heard and spoken on this computer. No sound is sent anywhere or kept; the words become messages in the chat.</p>
-    <SettingRow name="Voice" label="Voice pack" hint={voices.problem ? <span className="gb-set-bad">{voices.problem}</span>
-      : voices.state === 'ready' ? `All eight voices, ${sizeText(voices.disk)} on this computer` : `Choosing a voice downloads all eight, ${sizeText(voices.bytes)}`}>
-      <Progress name="Voices" pack={voices} onCancel={() => run(speech?.cancel('voices'))} />
-      {voices.state === 'ready' && remove('voices', 'Voices')}
-      {voices.state === 'missing' && voices.problem && choice.voice && <button type="button" className="gb-btn" onClick={() => run(speech?.choose({ voice: choice.voice }))}>Try again</button>}
+    <SettingRow label="Speed" hint="How fast every voice speaks. The pitch stays the same.">
+      <span className="gb-voice-speed"><input type="range" min={SPEED.least} max={SPEED.most} step={0.05} value={speed} aria-label="Speed" aria-valuetext={`${speed} times`}
+        onChange={event => { const next = Number(event.currentTarget.value); setSpeed(next); run(speech?.choose({ speed: next })) }} /><output>{speed.toFixed(2).replace(/0$/, '')}x</output></span>
     </SettingRow>
-    {LANGUAGES.map(([language, title]) => <SettingsGroup key={language} title={title} tight>
-      {VOICES.filter(voice => voice.language === language).map(voice => <div key={voice.id} className="gb-set-row gb-voice" data-setting={voice.name}>
-        <IconButton label={playing === voice.id ? `Stop ${voice.name}` : `Hear ${voice.name}`} onClick={() => play(voice.id)}>
-          {playing === voice.id ? <Pause size={ICON_SIZE.sm} aria-hidden="true" /> : <Play size={ICON_SIZE.sm} aria-hidden="true" />}</IconButton>
-        <label><span className="gb-set-label"><span>{voice.name}</span></span><small>{voice.sex === 'female' ? 'Female' : 'Male'}</small>
-          <input type="radio" name="gb-voice" checked={choice.voice === voice.id} aria-label={`${voice.name}, ${voice.sex}`} onChange={() => run(speech?.choose({ voice: voice.id }))} /></label>
-      </div>)}
-    </SettingsGroup>)}
+    {ENGINES.map(([engine, title, name, hint, all]) => {
+      const pack = packs[engine], voices = VOICES.filter(voice => voice.engine === engine)
+      const chosen = voices.find(voice => voice.id === choice.voice)
+      return <SettingsGroup key={engine} title={title} tight>
+        <SettingRow label={name} hint={pack.problem ? <span className="gb-set-bad">{pack.problem}</span>
+          : pack.state === 'ready' ? `${hint} ${sizeText(pack.disk)} on this computer.` : pack.state === 'missing' ? `${hint} Choosing one downloads ${sizeText(pack.bytes)} for ${all}, once.` : `For ${all}, once.`}>
+          <Progress name={name} pack={pack} onCancel={() => run(speech?.cancel(engine))} />
+          {pack.state === 'ready' && remove(engine, name)}
+          {pack.state === 'missing' && chosen && <button type="button" className="gb-btn" onClick={() => run(speech?.choose({ voice: chosen.id }))}>{pack.problem ? 'Try again' : `Download ${sizeText(pack.bytes)}`}</button>}
+        </SettingRow>
+        {voices.map(voice => {
+          const now = playing?.id === voice.id ? playing : null
+          return <div key={voice.id} className="gb-set-row gb-voice" data-setting={voice.name}>
+            <IconButton label={now ? `Stop ${voice.name}` : `Hear ${voice.name}`} onClick={() => void play(voice.id)}>
+              {!now ? <Play size={ICON_SIZE.sm} aria-hidden="true" /> : now.ready ? <Pause size={ICON_SIZE.sm} aria-hidden="true" /> : <span className="gb-spin" aria-hidden="true" />}</IconButton>
+            <label><span className="gb-set-label"><span>{voice.name}</span></span>
+              <small>{voice.accent && `${voice.accent}, `}{voice.sex === 'female' ? voice.accent ? 'female' : 'Female' : voice.accent ? 'male' : 'Male'}{voice.id === FIRST_VOICE && ', suggested'}</small>
+              <input type="radio" name="gb-voice" checked={choice.voice === voice.id} aria-label={`${voice.name}, ${voice.sex}`} onChange={() => run(speech?.choose({ voice: voice.id }))} /></label>
+          </div>
+        })}
+      </SettingsGroup>
+    })}
     <SettingsGroup title="Listening">
       {HEARING.map(([id, name, hint]) => {
         const pack = packs[id]
@@ -89,6 +122,6 @@ export function VoiceSettings({ view, onError, speech = window.ghostBot?.speech 
         </SettingRow>
       })}
     </SettingsGroup>
-    {choice.hearing === 'light' && choice.voice?.startsWith('en') && <p className="gb-set-note gb-set-warn">Light listening does not understand English. Use Accurate with an English voice.</p>}
+    {choice.hearing === 'light' && VOICES.find(voice => voice.id === choice.voice)?.language === 'en' && <p className="gb-set-note gb-set-warn">Light listening does not understand English. Use Accurate with an English voice.</p>}
   </>
 }

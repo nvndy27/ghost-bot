@@ -15,6 +15,7 @@ const bridge: CallBridge = {
     choose: choice => ipcRenderer.invoke(SPEECH + 'choose', choice),
     cancel: pack => ipcRenderer.invoke(SPEECH + 'cancel', pack),
     remove: pack => ipcRenderer.invoke(SPEECH + 'remove', pack),
+    preview: voice => ipcRenderer.invoke(SPEECH + 'preview', voice),
   },
   computer: {
     command: input => ipcRenderer.invoke(COMPUTER + 'command', input),

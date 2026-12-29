@@ -49,7 +49,8 @@ const wav = (pcm: Buffer, rate: number) => {
   head.writeUInt32LE(rate, 24); head.writeUInt32LE(rate * 2, 28); head.writeUInt16LE(2, 32); head.writeUInt16LE(16, 34); head.write('data', 36); head.writeUInt32LE(pcm.length, 40)
   return Buffer.concat([head, pcm])
 }
-const words = (text: string) => text.toLowerCase().normalize('NFC').replaceAll('git hub', 'github').replaceAll('c.l.i.', 'cli').replaceAll('c l i', 'cli').match(/[\p{L}\p{N}]+/gu) ?? []
+/** "Pool" and "pull" sound alike; Whisper writes either. */
+const words = (text: string) => text.toLowerCase().normalize('NFC').replaceAll('git hub', 'github').replaceAll('c.l.i.', 'cli').replaceAll('c l i', 'cli').replaceAll('pool request', 'pull request').match(/[\p{L}\p{N}]+/gu) ?? []
 /** Words of `said` found in `heard` in the same order, and how many more were heard than said. */
 const compare = (said: string[], heard: string[]) => {
   return { right: longest(said, heard), more: Math.max(0, heard.length - said.length) }
@@ -69,13 +70,15 @@ const TEXTS = {
     short: 'Mình vừa mở terminal, chạy build rồi tạo pull request trên GitHub bằng CLI. Model này có reasoning khá tốt.',
     long: 'Mình đã xem xong phần đăng nhập và có vài điều muốn nói với bạn. Đầu tiên, lệnh build trong terminal bị lỗi vì thiếu một gói, nên mình đã cài lại và chạy thử lần nữa. '
       + 'Sau đó mình mở GitHub, đọc lại pull request hôm qua và thấy hai chỗ chưa được sửa. Mình đề nghị đổi sang model có reasoning tốt hơn cho phần này. '
-      + 'Cuối cùng, bạn có thể dùng CLI để kiểm tra kết quả, hoặc chờ mình gửi báo cáo vào chiều nay. Nếu bạn đồng ý thì mình sẽ gộp code và báo cho cả nhóm biết.',
+      + 'Cuối cùng, bạn có thể dùng CLI để kiểm tra kết quả, hoặc chờ mình gửi báo cáo vào chiều nay. Nếu bạn đồng ý thì mình sẽ gộp code và báo cho cả nhóm biết. '
+      + 'Còn một việc nữa. Trang cài đặt vẫn tải chậm vào buổi sáng, có thể vì model phải khởi động lại, nên mình muốn đo thêm vài lần trước khi kết luận. Mình sẽ ghi lại từng bước để bạn đọc sau.',
   },
   kokoro: {
     short: 'I opened the terminal, ran the build and made a pull request on GitHub with the CLI. This model has strong reasoning.',
     long: 'I have finished reading the login code, and there are a few things you should know. First, the build failed in the terminal because one package was missing, so I installed it again and ran everything once more. '
       + 'Then I opened GitHub, read the pull request from yesterday, and found two places that were not fixed yet. I suggest a model with better reasoning for this part. '
-      + 'Finally, you can use the CLI to check the result, or wait for the report that I will send this afternoon. If you agree, I will merge the code and tell the whole team about it.',
+      + 'Finally, you can use the CLI to check the result, or wait for the report that I will send this afternoon. If you agree, I will merge the code and tell the whole team about it. '
+      + 'There is one more thing. The settings page is still slow in the morning, maybe because the model has to start again, so I want to measure it a few more times before I decide. I will write down every step for you to read later.',
   },
 }
 const KEYS = ['terminal', 'github', 'pull', 'request', 'cli', 'reasoning', 'model', 'build']
@@ -105,6 +108,7 @@ for (const engine of ['korva', 'kokoro'] as const) {
     await mouth.next(line => line.event === 'ready')
     const ready = Math.round(performance.now() - start)
     let right = 0, all = 0, more = 0, keys = 0, allKeys = 0, made = 0, long = 0, id = 0, worst = ''
+    const odd: object[] = []
     const first: number[] = []
     for (let i = 0; i < times; i += 1) {
       const parts: { pcm: Buffer; rate: number }[] = []
@@ -123,9 +127,11 @@ for (const engine of ['korva', 'kokoro'] as const) {
       right += result.right; all += said.length; more += result.more
       keys += want.length - missing(want, got); allKeys += want.length
       if (result.right < said.length && heard.length) worst ||= heard
+      // Said twice, or only heard twice? The same sound is heard again.
+      if (result.more > 1) odd.push({ heard: heard.slice(0, 260), again: (await hear(parts)).slice(0, 260), seconds: parts.map(part => +(part.pcm.length / 2 / part.rate).toFixed(2)) })
     }
     console.log(JSON.stringify({ name, words: `${(right / all * 100).toFixed(1)}%`, extra: more, tech: `${keys}/${allKeys}`, firstMs: Math.round(first.reduce((a, b) => a + b) / first.length), load: +(made / long).toFixed(3),
-      seconds: +(long / times / 1000).toFixed(1), readyMs: ready, memoryMB: await mouth.memory(), heard: worst.slice(0, 260) }))
+      seconds: +(long / times / 1000).toFixed(1), readyMs: ready, memoryMB: await mouth.memory(), heard: worst.slice(0, 260), ...(odd.length ? { odd: odd.slice(0, 3) } : {}) }))
     mouth.child.kill()
   }
   const { short, long } = TEXTS[engine]

@@ -51,7 +51,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        engine: [korva, kokoro]
+        # kokoro-full is the same model with its whole numbers, to compare.
+        engine: [korva, kokoro, kokoro-full]
     env:
       SHERPA_ONNX_ARCHIVE_DIR: ${{ github.workspace }}\native\speech-helper\target\library
     steps:
@@ -76,15 +77,18 @@ jobs:
           for f in duration_predictor.onnx text_encoder.onnx vector_estimator.onnx vocoder.onnx tts.json unicode_indexer.json; do curl -sSfL -o korva/$f https://huggingface.co/dogenthq/KorvaTTS/resolve/main/onnx/$f; done
           for v in ngoc_huyen khanh_vy phuong_linh gia_bao hoang_nam quang_huy; do
             curl -sSfL -o korva/$v.json https://huggingface.co/dogenthq/KorvaTTS/resolve/main/voice_styles/$v.json
-            curl -sSfL -o $v.wav https://huggingface.co/dogenthq/KorvaTTS/resolve/main/samples/$v.wav
           done
-          sha256sum korva/* *.wav; wc -c korva/* *.wav
+          sha256sum korva/*
           r=https://github.com/k2-fsa/sherpa-onnx/releases/download
           for a in tts-models/kokoro-int8-multi-lang-v1_0 asr-models/sherpa-onnx-whisper-turbo; do curl -sSfL -o a.tar.bz2 $r/$a.tar.bz2; "$GITHUB_WORKSPACE/native/speech-helper/target/release/ghost-speech-helper.exe" --unpack a.tar.bz2 --to "$( [[ $a == tts* ]] && echo kokoro || echo whisper-turbo )"; done
+          if [[ "${{ matrix.engine }}" == kokoro-full ]]; then
+            mkdir full; curl -sSfL $r/tts-models/kokoro-multi-lang-v1_0.tar.bz2 | tar xj -C full --strip-components 1
+            wc -c full/*; mv full/model.onnx kokoro/model.int8.onnx
+          fi
           curl -sSfL -o vad.onnx $r/asr-models/silero_vad.onnx
       - name: Measure
         shell: pwsh
-        run: node native/speech-helper/e2e/voices.ts native/speech-helper/target/release/ghost-speech-helper.exe "$env:RUNNER_TEMP/models" "$env:RUNNER_TEMP/sounds" ${{ matrix.engine }} 8,16,32
+        run: node native/speech-helper/e2e/voices.ts native/speech-helper/target/release/ghost-speech-helper.exe "$env:RUNNER_TEMP/models" "$env:RUNNER_TEMP/sounds" ("${{ matrix.engine }}" -replace "-full") 8,12
       - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:

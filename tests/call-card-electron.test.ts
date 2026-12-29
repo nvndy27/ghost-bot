@@ -12,6 +12,7 @@ type OnStage = typeof globalThis & { callStage: typeof Stage }
 /** Calls one function of the stage in the page. */
 const stage = (page: Page, name: keyof typeof Stage, ...args: unknown[]) => page.evaluate(([name, args]) => { (globalThis as unknown as { callStage: Record<string, (...args: unknown[]) => unknown> }).callStage[name as string]!(...args as unknown[]) }, [name, args] as const)
 const asked = (page: Page) => page.evaluate(() => (globalThis as OnStage).callStage.sent.splice(0))
+type Heard = typeof globalThis & { heard: { now: number; most: number; all: number } }
 const shown = (page: Page) => page.evaluate(() => (globalThis as OnStage).callStage.shown)
 const shot = async (page: Page, name: string) => { if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${name}.png` }) }
 
@@ -25,13 +26,27 @@ async function checkCall(page: Page) {
   await card.getByText('no sound is sent or kept').waitFor()
   assert.equal(await button('Call').isDisabled(), true)
   await shot(page, 'call-setup')
-  await card.getByRole('radio', { name: 'Mai, female' }).click()
-  assert.deepEqual(await asked(page), [{ choose: { voice: 'vi-mai', hearing: 'accurate' } }])
-  await stage(page, 'speech', { voice: 'vi-mai', hearing: 'accurate' }, { voices: { state: 'downloading', done: 100_000_000 }, accurate: { state: 'waiting' } })
+  await card.getByRole('radio', { name: 'Khánh Vy, female' }).click()
+  assert.deepEqual(await asked(page), [{ choose: { voice: 'khanh_vy', hearing: 'accurate' } }])
+  await stage(page, 'speech', { voice: 'khanh_vy', hearing: 'accurate' }, { korva: { state: 'downloading', done: 100_000_000 }, accurate: { state: 'waiting' } })
   await card.getByRole('meter', { name: 'Download' }).waitFor()
   await shot(page, 'call-download')
-  await stage(page, 'speech', {}, { voices: { state: 'ready' }, accurate: { state: 'ready' } })
+  await stage(page, 'speech', {}, { korva: { state: 'ready' }, accurate: { state: 'ready' } })
   assert.equal((await shown(page)).pcm, 0)
+  // Counts the sounds that are played at the same time.
+  await page.evaluate(() => {
+    const seen = (globalThis as Heard).heard = { now: 0, most: 0, all: 0 }, { start } = AudioBufferSourceNode.prototype, { createBufferSource } = AudioContext.prototype
+    // Listens from the beginning: the next sound starts as soon as the app hears of the end.
+    AudioContext.prototype.createBufferSource = function () {
+      const source = createBufferSource.call(this)
+      source.addEventListener('ended', () => { seen.now -= 1 })
+      return source
+    }
+    AudioBufferSourceNode.prototype.start = function (...at) {
+      seen.now += 1; seen.all += 1; seen.most = Math.max(seen.most, seen.now)
+      start.apply(this, at)
+    }
+  })
   await button('Call').click()
   await card.getByText('Calling Developer…').waitFor()
   await shot(page, 'call-start')
@@ -59,6 +74,12 @@ async function checkCall(page: Page) {
   assert.ok((await asked(page)).includes('hush'))
   await stage(page, 'say', { kind: 'final', text: '' })
   await stage(page, 'answer', { ask: 1, kind: 'done' })
+  // The cut sentence is said again, then the next; never two at once, and nothing old behind them.
+  await status(/^Talking/)
+  await status(/^Listening/)
+  const heard = await page.evaluate(() => (globalThis as Heard).heard)
+  assert.deepEqual([heard.most, heard.now], [1, 0])
+  assert.ok(heard.all >= 3, `${heard.all} sounds`)
 
   // Mute closes the microphone, from the card, the key and the chat.
   await button('Mute (Ctrl Alt M)').click()

@@ -116,9 +116,9 @@ pub struct Voice {
     words: Option<WordList>,
 }
 impl Voice {
-    pub fn open(models: &Path, speaker: &Speaker, steps: i32) -> Option<Self> {
+    pub fn open(models: &Path, speaker: &Speaker, steps: i32, at_once: Option<i32>) -> Option<Self> {
         let mut config = OfflineTtsConfig::default();
-        config.model.num_threads = threads();
+        config.model.num_threads = at_once.unwrap_or_else(threads);
         let mut words = None;
         let number = match speaker {
             Speaker::Korva(name) => {
@@ -141,7 +141,7 @@ impl Voice {
                 parts.voices = Some(file(&folder, "voices.bin")?);
                 parts.tokens = Some(file(&folder, "tokens.txt")?);
                 let list = file(&folder, if *british { "lexicon-gb-en.txt" } else { "lexicon-us-en.txt" })?;
-                words = Some(WordList::open(list.as_ref())?);
+                words = Some(WordList::open(list.as_ref(), *british)?);
                 parts.lexicon = Some(list);
                 *number
             }
@@ -154,9 +154,10 @@ impl Voice {
     pub fn say(&self, text: &str, speed: f32, turn: u64, hushed: &Arc<AtomicU64>) -> Option<(i32, Vec<f32>)> {
         // A zero byte would end the program inside the library.
         let text = text.replace('\0', " ");
-        let text = self.words.as_ref().map_or(text.clone(), |words| words.spoken(&text));
         let mut config = GenerationConfig { sid: self.number, speed: speed.clamp(0.5, 2.0), ..Default::default() };
-        if self.words.is_none() {
+        if let Some(words) = &self.words {
+            config.phoneme_codepoints = Some(vec![words.sounds(&text).chars().map(|c| c as i32).collect()]);
+        } else {
             config.num_steps = self.steps;
             config.extra = Some(HashMap::from([("lang".into(), "vi".into())]));
         }

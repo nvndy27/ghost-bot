@@ -3,7 +3,7 @@ import { ArrowUp, Check, CircleAlert, Keyboard, Minimize2, Phone, Play, Square, 
 import type { AvatarConfig } from '@ghost-bot/avatar/presets'
 import type { CallBridge } from '@ghost-bot/shared-types/call'
 import type { DesktopSessionView } from '@ghost-bot/shared-types/desktop-control'
-import { VOICES } from '@ghost-bot/shared-types/speech'
+import { FIRST_VOICE, VOICES, type VoiceId } from '@ghost-bot/shared-types/speech'
 import type { AvatarStatus } from '../../types/workspace.ts'
 import { pointBot } from '../../state/avatarMotion.ts'
 import { doingNow, PROVIDERS, useNow } from '../../state/desktopSession.ts'
@@ -27,24 +27,26 @@ function Setup({ screen, bridge, onStart }: { screen: CallScreen; bridge: CallBr
   if (!speech) return null
   const { choice, packs } = speech
   const hearing = choice.hearing ?? 'accurate'
-  const [voice, setVoice] = [choice.voice, (id: typeof VOICES[number]['id']) => void bridge.speech.choose({ voice: id, hearing }).catch(() => {})]
-  const needed = [packs.voices, packs[hearing]]
+  // Shown as chosen, but nothing is downloaded before a press.
+  const voice = VOICES.find(each => each.id === (choice.voice ?? FIRST_VOICE))!
+  const setVoice = (id: VoiceId) => void bridge.speech.choose({ voice: id, hearing }).catch(() => {})
+  const needed = [packs[voice.engine], packs[hearing]]
   const loading = needed.some(pack => pack.state !== 'ready' && pack.state !== 'missing')
   const bytes = needed.reduce((sum, pack) => sum + pack.bytes, 0), done = needed.reduce((sum, pack) => sum + (pack.state === 'ready' ? pack.bytes : pack.done), 0)
   const problem = needed.find(pack => pack.problem)?.problem
   const left = needed.reduce((sum, pack) => sum + (pack.state === 'ready' ? 0 : pack.bytes), 0)
   return <>
     <p className="gb-call-note">Choose the voice {bot?.name} calls you with. Listening and speaking happen on this computer: no sound is sent or kept, only the words go to the chat.</p>
-    {(['vi', 'en'] as const).map(language => <div key={language} className="gb-call-voices" role="radiogroup" aria-label={language === 'vi' ? 'Vietnamese voices' : 'English voices'}>
+    {(['vi', 'en'] as const).map(language => <div key={language} className="gb-call-voices" data-language={language} role="radiogroup" aria-label={language === 'vi' ? 'Vietnamese voices' : 'English voices'}>
       <span>{language === 'vi' ? 'Vietnamese' : 'English'}</span>
-      {VOICES.filter(each => each.language === language).map(each => <button key={each.id} type="button" role="radio" aria-checked={voice === each.id} aria-label={`${each.name}, ${each.sex}`}
+      {VOICES.filter(each => each.language === language).map(each => <button key={each.id} type="button" role="radio" aria-checked={voice.id === each.id} aria-label={`${each.name}, ${each.sex}`}
         className="gb-btn" onClick={() => setVoice(each.id)}>{each.name}</button>)}</div>)}
     {problem && <p className="gb-computer-problem" role="alert">{problem}</p>}
     <div className="gb-call-answers">
       {loading && <span className="gb-call-load"><span className="wt-bar" role="meter" aria-label="Download" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.floor(done / bytes * 100)}><i style={{ width: `${done / bytes * 100}%` }} /></span>
         <small>{Math.floor(done / bytes * 100)}% of {sizeText(bytes)}. You can go on working.</small></span>}
-      {!loading && !isReady(speech) && <small>{voice ? 'Not downloaded yet' : `The first voice downloads ${sizeText(left)}, once.`}</small>}
-      {!loading && !isReady(speech) && voice && <button type="button" className="gb-btn" onClick={() => setVoice(voice)}>{problem ? 'Try again' : `Download ${sizeText(left)}`}</button>}
+      {!loading && !isReady(speech) && <small>{left ? 'Downloaded once.' : ''}</small>}
+      {!loading && !isReady(speech) && <button type="button" className="gb-btn" onClick={() => setVoice(voice.id)}>{problem ? 'Try again' : left ? `Download ${sizeText(left)}` : `Use ${voice.name}`}</button>}
       <span className="gb-computer-actions"><button type="button" className="gb-btn" onClick={() => bridge.close()}>Not now</button>
         <button type="button" className="gb-btn-primary" disabled={!isReady(speech)} onClick={onStart}><Phone size={14} aria-hidden="true" />Call</button></span></div>
   </>

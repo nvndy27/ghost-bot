@@ -21,7 +21,13 @@ export const VoiceIdSchema = z.enum(VOICES.map(voice => voice.id) as [VoiceId, .
 export const SpeechPackSchema = z.enum(['korva', 'kokoro', 'light', 'accurate'])
 export type SpeechPackId = z.infer<typeof SpeechPackSchema>
 
-export const SpeechChoiceSchema = z.object({ voice: VoiceIdSchema.nullable(), hearing: z.enum(['light', 'accurate']).nullable() })
+/** Used where the person has not chosen; it is not downloaded by itself. */
+export const FIRST_VOICE: VoiceId = 'ngoc_huyen'
+export const SPEED = { least: 0.8, most: 1.5, first: 1.2 } as const
+
+export const SpeechChoiceSchema = z.object({ voice: VoiceIdSchema.nullable(), hearing: z.enum(['light', 'accurate']).nullable(),
+  /** 1 is how fast the engine speaks by itself. The pitch stays the same. */
+  speed: z.number().min(SPEED.least).max(SPEED.most) })
 export type SpeechChoice = z.infer<typeof SpeechChoiceSchema>
 export const ChooseSpeechSchema = SpeechChoiceSchema.partial()
 
@@ -42,6 +48,13 @@ export interface SpeechView {
   packs: Record<SpeechPackId, SpeechPackView>
 }
 
+export interface SpeechPreview {
+  /** A whole WAV file. */
+  wav: Uint8Array
+  /** Made at the chosen speed already, or else at 1. */
+  atSpeed: boolean
+}
+
 export interface SpeechBridge {
   /** Now and after every change. */
   onView(listener: (view: SpeechView) => void): () => void
@@ -49,4 +62,7 @@ export interface SpeechBridge {
   choose(choice: Partial<SpeechChoice>): Promise<void>
   cancel(pack: SpeechPackId): Promise<void>
   remove(pack: SpeechPackId): Promise<void>
+  /** A sentence of this voice. Once downloaded it is made here at the chosen speed; before, it is a recording of the engine's makers.
+   *  Null when there is neither, and the page has its own. */
+  preview(voice: VoiceId): Promise<SpeechPreview | null>
 }

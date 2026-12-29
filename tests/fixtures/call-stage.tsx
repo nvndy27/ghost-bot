@@ -9,7 +9,7 @@ import type { WorkspaceBot } from '../../apps/desktop/src/types/workspace.ts'
 
 // The window of a call opens only on Windows. Here the real card stands over the built app, with a tone for a microphone, and a voice and a chat moved by hand.
 const pack = (bytes: number): SpeechPackView => ({ state: 'missing', bytes, done: 0, disk: bytes, problem: null })
-let view: SpeechView = { available: true, choice: { voice: null, hearing: null }, packs: { voices: pack(128_774_318), light: pack(60_824_892), accurate: pack(564_434_061) } }
+let view: SpeechView = { available: true, choice: { voice: null, hearing: null, speed: 1.2 }, packs: { korva: pack(399_295_355), kokoro: pack(132_371_493), light: pack(60_824_892), accurate: pack(564_434_061) } }
 export const bot: CallBot = { id: 'dev', name: 'Developer', avatar: { kind: 'preset', shape: 'developer', color: '#7765CF', eyes: 'classic', rotation: 0, animation: true }, runtimeId: 'claude-plan', modelId: 'claude-sonnet-5-6' }
 export const sent: unknown[] = []
 export const shown: { now: CallShown | null; pcm: number } = { now: null, pcm: 0 }
@@ -25,7 +25,7 @@ const bridge = {
   onCall: (listener: (bot: CallBot | null) => void) => { listeners.call = listener as never; listener(bot); return () => {} },
   onOrder: on('order'), onAnswer: on('answer'),
   onSound: (listener: (value: CallSound) => void) => { sounds.add(listener); return () => { sounds.delete(listener) } },
-  speech: { onView: (listener: (view: SpeechView) => void) => { listeners.speech = listener as never; listener(view); return () => {} }, choose: ask('choose'), cancel: ask('cancel'), remove: ask('remove') },
+  speech: { onView: (listener: (view: SpeechView) => void) => { listeners.speech = listener as never; listener(view); return () => {} }, choose: ask('choose'), cancel: ask('cancel'), remove: ask('remove'), preview: async (voice: string) => { sent.push({ preview: voice }); return null } },
   computer: { command: async (value: unknown) => { sent.push(value); return true }, onSession: on('session'), onPointer: () => () => {} },
   connect: async () => { later({ kind: 'ready' }, 400) },
   hear: () => { shown.pcm += 1 }, forget: post('forget'), hush: post('hush'),
@@ -38,7 +38,7 @@ export const say = (sound: CallSound) => later(sound)
 export const answer = (value: CallAnswer) => (listeners.answer as unknown as (value: CallAnswer) => void)(value)
 export const order = (value: CallOrder) => (listeners.order as unknown as (value: CallOrder) => void)(value)
 export const speech = (choice: Partial<SpeechView['choice']>, packs: Partial<Record<keyof SpeechView['packs'], Partial<SpeechPackView>>>) => {
-  view = { ...view, choice: { ...view.choice, ...choice }, packs: { voices: { ...view.packs.voices, ...packs.voices }, light: { ...view.packs.light, ...packs.light }, accurate: { ...view.packs.accurate, ...packs.accurate } } }
+  view = { ...view, choice: { ...view.choice, ...choice }, packs: { korva: { ...view.packs.korva, ...packs.korva }, kokoro: { ...view.packs.kokoro, ...packs.kokoro }, light: { ...view.packs.light, ...packs.light }, accurate: { ...view.packs.accurate, ...packs.accurate } } }
   ;(listeners.speech as unknown as (view: SpeechView) => void)(view)
 }
 const base: DesktopSessionView = { id: 's', botId: 'dev', task: 'Export the weekly note', startedAt: new Date().toISOString(), phase: 'working', model: { provider: 'claude', modelId: 'claude-sonnet-5-6', label: 'x', most: 'act' },

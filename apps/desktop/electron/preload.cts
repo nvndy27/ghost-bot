@@ -20,6 +20,7 @@ const bridge: GhostBotBridge = {
     choose: choice => ipcRenderer.invoke('ghost:speech:choose', choice),
     cancel: pack => ipcRenderer.invoke('ghost:speech:cancel', pack),
     remove: pack => ipcRenderer.invoke('ghost:speech:remove', pack),
+    preview: voice => ipcRenderer.invoke('ghost:speech:preview', voice),
   },
   call: {
     available: () => ipcRenderer.invoke(CALL + 'available'),

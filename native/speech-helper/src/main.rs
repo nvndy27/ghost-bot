@@ -1,7 +1,7 @@
 //! `ghost-speech-helper --models <folder> [--language vi] --korva <voice> | --kokoro <number> [--british]`: one JSON object per line, in both directions.
 //! In: {"op":"audio","pcm":base64 of 16-bit mono at 16 kHz}, {"op":"clear"}, {"op":"speak","id":1,"text":"...","speed":1.2}, {"op":"hush"}.
 //! Out: ready, speech, partial, final and failed events, and {"id":1,"rate":44100,"pcm":base64} for each sentence.
-//! `--hearing light` uses only the small quick model, `--hearing none` only speaks. `--steps` is for measuring. `--unpack <archive> --to <folder>` takes the model files out of a download and leaves.
+//! `--hearing light` uses only the small quick model, `--hearing none` only speaks. `--steps` and `--threads` are for measuring. `--unpack <archive> --to <folder>` takes the model files out of a download and leaves.
 //! Sound stays in memory. When the input closes, it leaves.
 mod engines;
 mod english;
@@ -27,7 +27,7 @@ const STILL_EVERY: usize = RATE / 2;
 const BEFORE: usize = RATE * 6 / 10;
 
 /// How often KorvaTTS goes over a sentence: more is slower and a little cleaner.
-const STEPS: i32 = 16;
+const STEPS: i32 = 12;
 
 #[derive(Deserialize)]
 #[serde(tag = "op", rename_all = "lowercase")]
@@ -90,6 +90,7 @@ fn main() {
         std::process::exit(2)
     };
     let steps = number("--steps").unwrap_or(STEPS);
+    let at_once = number("--threads");
 
     let (out, lines) = mpsc::channel::<Value>();
     std::thread::spawn(move || {
@@ -141,7 +142,7 @@ fn main() {
     {
         let (out, ready, models, hushed) = (out.clone(), ready, models.clone(), hushed.clone());
         std::thread::spawn(move || {
-            let voice = Voice::open(&models, &speaker, steps);
+            let voice = Voice::open(&models, &speaker, steps, at_once);
             let _ = ready.send(voice.is_some());
             let Some(voice) = voice else { return };
             for (turn, id, text, speed) in said {

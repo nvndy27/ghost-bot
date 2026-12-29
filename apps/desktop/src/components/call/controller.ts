@@ -36,7 +36,8 @@ export interface CallScreen {
 const EMPTY: CallScreen = { bot: null, speech: null, view: null, microphone: 'open', heard: '', task: null, approval: null, small: false, results: [], endedAt: 0, problem: '' }
 export const isReady = (speech: SpeechView | null): boolean => {
   const { voice, hearing } = speech?.choice ?? { voice: null, hearing: null }
-  return Boolean(speech && voice && hearing && speech.packs.voices.state === 'ready' && speech.packs[hearing].state === 'ready')
+  const engine = VOICES.find(each => each.id === voice)?.engine
+  return Boolean(speech && engine && hearing && speech.packs[engine].state === 'ready' && speech.packs[hearing].state === 'ready')
 }
 export const isWaiting = ({ task, approval }: Pick<CallScreen, 'task' | 'approval'>): boolean => Boolean(approval) || Boolean(task && ['app', 'approval', 'blocked'].includes(task.phase))
 

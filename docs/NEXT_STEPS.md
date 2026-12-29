@@ -15,7 +15,7 @@ Updated 2026-12-25 for 0.2.56 (#236 the new layout, #238 discussions and pull re
 ## Computer use and calls (#335)
 
 1. On the maintainer's Windows, with the newest installer: a bot at work in Ghost Bot's own window, a voice chosen and downloaded in Settings, then a real call: loudspeakers and a headset, talking over the bot, a task on the computer, a question while in the call.
-2. The maintainer's word on the eight voices. The other choice is VieNeu-TTS with Kokoro.
+2. The maintainer's ear on the voices in a real call: KorvaTTS and Kokoro at 1.2x. VieNeu v3 Turbo may be tried later, and is not added before it was listened to.
 3. What calls do not have yet is in [Known issues](KNOWN_ISSUES.md).
 
 ## Overnight track (#259)

@@ -4,13 +4,29 @@ import { join } from 'node:path'
 import { createInterface } from 'node:readline'
 import { app, ipcMain, net, type BrowserWindow, type IpcMainInvokeEvent } from 'electron'
 import type { CallSound } from '@ghost-bot/shared-types/call'
-import { ChooseSpeechSchema, SpeechPackSchema, VOICES, type SpeechView } from '@ghost-bot/shared-types/speech'
+import { ChooseSpeechSchema, SpeechPackSchema, VOICES, VoiceIdSchema, type SpeechPreview, type SpeechView, type Voice, type VoiceId } from '@ghost-bot/shared-types/speech'
 import { soundOf } from './speech-line.js'
 import { SpeechModels } from './speech-models.js'
 
 /** The program that hears and speaks; part of the Windows app only. */
 const helperPath = (): string => process.env.GHOST_BOT_SPEECH_HELPER
   || (process.platform === 'win32' && app.isPackaged ? join(process.resourcesPath, 'speech-helper', 'ghost-speech-helper.exe') : '')
+
+const TRY = {
+  vi: 'Chào bạn! Mình vừa build xong và mở pull request trên GitHub, bạn xem giúp mình nhé.',
+  en: 'Hi! The build is done, and I opened a pull request on GitHub. Take a look when you can.',
+}
+const speaker = (voice: Voice): string[] => ['--' + voice.engine, voice.inside, ...(voice.accent === 'British' ? ['--british'] : [])]
+/** One preview may take this long on a slow computer, with the time the model takes to load. */
+const PREVIEW_MS = 60_000
+
+/** 16-bit sound of one channel, as a file the page can play. */
+export function wavOf(pcm: Uint8Array, rate: number): Uint8Array {
+  const head = Buffer.alloc(44)
+  head.write('RIFF', 0); head.writeUInt32LE(36 + pcm.byteLength, 4); head.write('WAVEfmt ', 8); head.writeUInt32LE(16, 16); head.writeUInt16LE(1, 20); head.writeUInt16LE(1, 22)
+  head.writeUInt32LE(rate, 24); head.writeUInt32LE(rate * 2, 28); head.writeUInt16LE(2, 32); head.writeUInt16LE(16, 34); head.write('data', 36); head.writeUInt32LE(pcm.byteLength, 40)
+  return Buffer.concat([head, pcm])
+}
 
 /** The helper while a call lasts. Sound goes through its pipes only, never to a file. */
 export interface SpeechProgram {
@@ -45,13 +61,36 @@ export class Speech {
     handle('choose', raw => { this.models.choose(ChooseSpeechSchema.parse(raw)) })
     handle('cancel', raw => { this.models.cancel(SpeechPackSchema.parse(raw)) })
     handle('remove', raw => this.models.remove(SpeechPackSchema.parse(raw)))
+    handle('preview', raw => this.preview(VoiceIdSchema.parse(raw)))
   }
 
   /** Null when nothing is chosen, or it is not downloaded yet. */
   open(tell: (sound: CallSound) => void): SpeechProgram | null {
     const ready = this.models.ready(), voice = VOICES.find(each => each.id === ready?.voice)
     if (!ready || !voice) return null
-    const child = spawn(helperPath(), ['--models', this.models.folder, '--language', voice.language, '--voice', String(voice.number), '--hearing', ready.hearing],
+    return this.start(voice, ready.hearing, tell)
+  }
+
+  /** One sentence by a program of its own. The one before ends, so two are never made at once. */
+  private async preview(id: VoiceId): Promise<SpeechPreview | null> {
+    this.trying?.()
+    if (!this.models.speaks(id)) return this.models.sample(id)
+    const voice = VOICES.find(each => each.id === id)!
+    return new Promise((resolve, reject) => {
+      const end = (work: () => void) => { clearTimeout(late); if (this.trying === stop) this.trying = null; program.close(); work() }
+      const stop = this.trying = () => end(() => resolve(null))
+      const late = setTimeout(() => end(() => reject(new Error('This voice took too long to start.'))), PREVIEW_MS)
+      const program = this.start(voice, 'none', sound => {
+        if (sound.kind === 'ready') program.speak(1, TRY[voice.language])
+        else if (sound.kind === 'failed') end(() => reject(new Error(sound.message)))
+        else if (sound.kind === 'spoken') end(() => sound.pcm ? resolve({ wav: wavOf(sound.pcm, sound.rate), atSpeed: true }) : reject(new Error('This voice could not say the sample.')))
+      })
+    })
+  }
+  private trying: (() => void) | null = null
+
+  private start(voice: Voice, hearing: 'light' | 'accurate' | 'none', tell: (sound: CallSound) => void): SpeechProgram {
+    const child = spawn(helperPath(), ['--models', this.models.folder, '--language', voice.language, ...speaker(voice), '--hearing', hearing],
       { stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true })
     let closed = false
     const fail = (message: string) => { if (!closed) { closed = true; tell({ kind: 'failed', message }) } }
@@ -67,7 +106,7 @@ export class Speech {
     return {
       hear: pcm => send({ op: 'audio', pcm: Buffer.from(pcm.buffer, pcm.byteOffset, pcm.byteLength).toString('base64') }),
       forget: () => send({ op: 'clear' }),
-      speak: (id, text) => send({ op: 'speak', id, text }),
+      speak: (id, text) => send({ op: 'speak', id, text, speed: this.models.speed }),
       hush: () => send({ op: 'hush' }),
       close: () => { closed = true; child.stdin.end(); child.kill() },
     }
@@ -77,5 +116,5 @@ export class Speech {
     if (window && !window.isDestroyed()) window.webContents.send('ghost:speech:changed', view)
   }
 
-  close(): void { this.models.close() }
+  close(): void { this.trying?.(); this.models.close() }
 }

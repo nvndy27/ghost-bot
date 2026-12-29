@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { chmod, copyFile, mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { test } from 'node:test'
 import { PACKS } from '../apps/desktop/electron/speech-models.ts'
 import { launchWorkspaceElectron } from './helpers/workspace-electron.ts'
@@ -20,10 +20,21 @@ test('The whole app: a call from the chat, heard and answered, with the card, th
     await page.getByRole('textbox', { name: /^Message / }).waitFor()
     // As if the models were downloaded.
     const folder = join(await app.evaluate(({ app }) => app.getPath('userData')), 'speech-models')
-    for (const part of [...PACKS.voices, ...PACKS.accurate]) {
-      await mkdir(part.files ? join(folder, part.name) : folder, { recursive: true })
+    for (const part of [...PACKS.korva, ...PACKS.accurate]) {
+      await mkdir(part.files ? join(folder, part.name) : dirname(join(folder, part.name)), { recursive: true })
       for (const name of part.files ? Object.keys(part.files) : ['']) await writeFile(join(folder, part.name, name), '')
     }
+    // A voice that is not downloaded has a recording in the app; one that is speaks here, by the stand-in helper.
+    await page.keyboard.press('Control+,')
+    const settings = page.getByRole('dialog', { name: 'Settings', exact: true })
+    await settings.getByRole('button', { name: 'Voice calls', exact: true }).click()
+    for (const name of ['Heart', 'Hoàng Nam']) {
+      await settings.getByRole('button', { name: `Hear ${name}` }).click()
+      await settings.getByRole('button', { name: `Stop ${name}` }).locator('svg').waitFor()
+      await settings.getByRole('button', { name: `Hear ${name}` }).waitFor()
+    }
+    await page.keyboard.press('Escape')
+    await settings.waitFor({ state: 'detached' })
     // No other window may open the microphone.
     assert.equal(await page.evaluate(() => navigator.mediaDevices.getUserMedia({ audio: true }).then(() => 'open', (error: Error) => error.name)), 'NotAllowedError')
 
@@ -31,7 +42,7 @@ test('The whole app: a call from the chat, heard and answered, with the card, th
     await page.getByRole('button', { name: /^Call / }).click()
     const card = await opened
     card.setDefaultTimeout(20_000)
-    await card.getByRole('radio', { name: 'Mai, female' }).click()
+    await card.getByRole('radio', { name: 'Khánh Vy, female' }).click()
     if (process.env.SHOTS) await card.screenshot({ path: `${process.env.SHOTS}/app-card.png` })
     await card.getByRole('button', { name: 'Call', exact: true }).click()
     // Said, sent to the bot's chat, answered by the stand-in model and spoken.

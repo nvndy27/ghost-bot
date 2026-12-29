@@ -5,7 +5,7 @@ import { spawn } from 'node:child_process'
 import { createInterface } from 'node:readline'
 
 const [command, models] = process.argv.slice(2)
-const child = spawn(command!, ['--models', models!, '--voice', '1'], { stdio: ['pipe', 'pipe', 'inherit'] })
+const child = spawn(command!, ['--models', models!, '--korva', 'ngoc_huyen'], { stdio: ['pipe', 'pipe', 'inherit'] })
 type Line = { event?: string; id?: number; text?: string; pcm?: string | null; rate?: number; ms?: number; message?: string }
 const lines: (Line & { at: number })[] = []
 createInterface({ input: child.stdout }).on('line', line => lines.push({ ...JSON.parse(line) as Line, at: performance.now() }))
