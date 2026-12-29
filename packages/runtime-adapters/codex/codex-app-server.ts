@@ -1,4 +1,4 @@
-import { completedFileWrites } from './file-writes.ts'
+import { completedFileEdits, completedFileWrites } from './file-writes.ts'
 import { createHash, randomUUID } from 'node:crypto'
 import { chmod, lstat, mkdir, realpath } from 'node:fs/promises'
 import { homedir } from 'node:os'
@@ -864,10 +864,11 @@ export class CodexAppServerAdapter implements AgentRuntime {
         const result = item.result && typeof item.result === 'object' ? (item.result as { content?: unknown }).content : item.result
         const output = toolOutput(item.aggregatedOutput) ?? toolOutput(error) ?? toolOutput(result)
         const failed = item.status === 'failed' || item.status === 'declined' || (typeof item.exitCode === 'number' && item.exitCode !== 0)
-        const writtenPaths = notifTurnId !== null && notifTurnId === active.turnId
-          ? completedFileWrites(item, this.sessionConfig.get(active.threadId)?.workspace ?? '') : []
+        const own = notifTurnId !== null && notifTurnId === active.turnId, workspace = this.sessionConfig.get(active.threadId)?.workspace ?? ''
+        const writtenPaths = own ? completedFileWrites(item, workspace) : []
+        const edits = own ? completedFileEdits(item, workspace) : []
         this.pushEvent(active, { type: 'tool.completed', tool: item.type, callId, summary: failed ? 'failed' : 'ok',
-          ...(!failed && writtenPaths.length ? { writtenPaths } : {}),
+          ...(!failed && writtenPaths.length ? { writtenPaths } : {}), ...(!failed && edits.length ? { edits } : {}),
           output: output ?? (failed && typeof item.exitCode === 'number' ? `Exit code ${item.exitCode}` : item.status === 'declined' ? 'Not allowed.' : undefined) })
         break
       }

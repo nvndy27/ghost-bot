@@ -31,7 +31,8 @@ test('files, pictures, links, tables and code of a reply are cards, and Open sho
     })
     await writeFile(join(project, 'reports', 'trang-moi.png'), Buffer.from(png, 'base64'))
     // The offline provider's reply is replaced by the one a test asks for.
-    await app.evaluate(({ BrowserWindow, dialog, ipcMain }, folder) => {
+    await app.evaluate(({ BrowserWindow, dialog, ipcMain, shell }, folder) => {
+      shell.openPath = async path => { (globalThis as unknown as { opened: string }).opened = path; return '' }
       dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] })
       BrowserWindow.getAllWindows()[0]!.setSize(1500, 940)
       // The saved conversation is replaced by the replies this test is about.
@@ -51,11 +52,11 @@ test('files, pictures, links, tables and code of a reply are cards, and Open sho
     }, project)
     const box = page.getByRole('textbox', { name: /^Message Dev/ })
     const said: Record<string, unknown>[] = []
-    const say = async (ask: string, text: string, steps: [string, string][] = []) => {
+    const say = async (ask: string, text: string, steps: [string, string, object?][] = []) => {
       const at = new Date(Date.UTC(2026, 11, 29, 3, said.length)).toISOString(), end = new Date(Date.UTC(2026, 11, 29, 3, said.length, 38)).toISOString()
       const row = (role: string, text: string, meta = {}) => ({ id: `m${said.length}`, sessionId: 's', role, text, status: 'complete', seqOrder: said.length, createdAt: at, updatedAt: at, meta })
       said.push(row('user', ask))
-      said.push(row('assistant', text, { endedAt: end, tools: steps.map(([label, detail], index) => ({ id: `t${index}`, label, detail, status: 'done', at: 0, startedAt: at, endedAt: end })) }))
+      said.push(row('assistant', text, { endedAt: end, tools: steps.map(([label, detail, more], index) => ({ id: `t${index}`, label, detail, ...more, status: 'done', at: 0, startedAt: at, endedAt: end })) }))
       await app.evaluate((_electron, said) => { (globalThis as unknown as { said: unknown }).said = said }, said)
       await page.reload()
       await box.waitFor()
@@ -79,6 +80,8 @@ test('files, pictures, links, tables and code of a reply are cards, and Open sho
     assert.equal(await turn.locator('.gb-md-list').count(), 0, 'the list is not said twice')
     await turn.locator('.gb-paper img').waitFor()
     await shot('results-2')
+    await turn.getByRole('button', { name: 'Open hop-dong.pdf in its default app' }).click()
+    for (let tries = 0; await app.evaluate(() => (globalThis as unknown as { opened?: string }).opened) !== join(project, 'reports', 'hop-dong.pdf'); tries += 1) { assert.ok(tries < 40, 'the PDF goes to its app'); await page.waitForTimeout(100) }
 
     turn = await say('Chụp trang mới', 'Trang đã gọn hơn.\n\n![trang](reports/trang-moi.png)\n\n| Sản phẩm | Đơn | Doanh thu |\n|---|---:|---:|\n| Áo khoác | 86 | 14,1 tr |\n| Tất | 140 | 5,5 tr |\n\n- [Chính sách chặn cửa sổ](https://webkit.org/blog)\n- [Window.open](https://developer.mozilla.org/docs)')
     await turn.locator('.gb-media img').waitFor()
@@ -90,10 +93,17 @@ test('files, pictures, links, tables and code of a reply are cards, and Open sho
     assert.match(await readFile(join(root, 'table.csv'), 'utf8'), /Áo khoác,86,"14,1 tr"\r\n/)
     await shot('results-3')
 
-    turn = await say('Sửa Export', 'Đã sửa.\n\n```ts\nconst file = new Blob([csv])\n```\n\n```bash\npnpm test export\n```', [['Edit', join(project, 'src', 'export.ts')], ['Write', join(project, 'src', 'download.ts')]])
-    await turn.getByText('2 files changed').waitFor()
+    turn = await say('Sửa Export', 'Đã sửa.\n\n```ts\nconst file = new Blob([csv])\n```\n\n```bash\npnpm test export\n```', [['fileChange', '', { edits: [
+      { path: join(project, 'src', 'export.ts'), added: 12, removed: 3 }, { path: join(project, 'src', 'download.ts'), added: 24, removed: 0 }, { path: join(project, 'src', 'old.ts'), added: 0, removed: 8, deleted: true }] }]])
+    await turn.getByText('3 files changed').waitFor()
+    await turn.getByRole('img', { name: '12 lines added, 3 removed' }).waitFor()
+    assert.ok(await turn.getByRole('button', { name: /^old\.ts/ }).isDisabled(), 'a deleted file cannot be opened')
     assert.equal(await turn.getByRole('button', { name: 'Copy' }).count(), 3, 'one for each block, one for the reply')
     await shot('results-4')
+
+    turn = await say('Xuất hợp đồng', 'Đây là hợp đồng.\n\n[Hợp đồng](reports/hop-dong.pdf)')
+    await turn.getByRole('button', { name: 'Open in default app' }).waitFor()
+    await shot('results-7')
 
     // Open: the file as it is meant to be seen, with the chat still there.
     await page.getByRole('button', { name: 'Open thang-11.md' }).click()

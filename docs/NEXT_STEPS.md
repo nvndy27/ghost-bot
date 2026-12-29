@@ -12,7 +12,7 @@ Updated 2026-12-25 for 0.2.56 (#236 the new layout, #238 discussions and pull re
 | 3 | [#233](https://github.com/nvndy27/ghost-bot/issues/233) (RPM updates itself) is in 0.2.54. Attach `latest-linux.yml` from `ghost-bot-linux-x64` next to the RPM in every release. With 0.2.54 installed by hand, update to the next release from the app. | The second update installs from the app and leaves no `pending` folder. | Review, release, administrator password |
 | 4 | Merge `fix/claude-task-notice` (Claude takes a left-over background notice for the reply). The branch is not on `origin` or on the Fedora machine; it is probably still on the Windows one. | Merged into `main` with its test. | Push the branch |
 
-- [#340](https://github.com/nvndy27/ghost-bot/issues/340) results in the chat: try it on Windows with a real reply from Claude, Codex and Antigravity. After #336: open PDF and Office files in their app, and the file of a Codex edit.
+- [#340](https://github.com/nvndy27/ghost-bot/issues/340) results in the chat: try it on Windows with a real reply from Claude, Codex and Antigravity. Look there at the line counts of Claude and Codex edits, and at a PDF and a Word file opened in their app.
 
 ## Overnight track (#259)
 

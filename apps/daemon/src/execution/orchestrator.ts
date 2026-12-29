@@ -3232,6 +3232,7 @@ export class RunOrchestrator {
               toolName: ev.tool,
               summary: ev.summary,
               ...(ev.output ? { output: redactSecrets(ev.output) } : {}),
+              ...(ev.edits?.length ? { edits: ev.edits.map(edit => ({ ...edit, path: redactSecrets(edit.path) })) } : {}),
             },
             timestamp: ev.timestamp,
           })
@@ -3910,6 +3911,7 @@ export class RunOrchestrator {
                 toolName: ev.tool,
                 summary: ev.summary,
                 ...(ev.output ? { output: redactSecrets(ev.output) } : {}),
+                ...(ev.edits?.length ? { edits: ev.edits.map(edit => ({ ...edit, path: redactSecrets(edit.path) })) } : {}),
               },
               timestamp: ev.timestamp,
             })

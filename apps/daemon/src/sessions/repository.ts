@@ -3,7 +3,8 @@ import { randomUUID } from 'node:crypto'
 import { conversationTitle } from './title.ts'
 import type { DatabaseHandle } from '../db/client.ts'
 import { DaemonError, redactSecrets, redactStructuredValue } from '../errors.ts'
-import { toolResult } from '@ghost-bot/shared-types/tool-result'
+import type { FileEdit } from '@ghost-bot/shared-types/runtime'
+import { toolEdits, toolResult } from '@ghost-bot/shared-types/tool-result'
 import { ACTIVE_RUN_STATUSES } from '../execution/state-machine.ts'
 import type { RunStatus } from '../execution/state-machine.ts'
 
@@ -148,7 +149,7 @@ export function serializeMessageContent(text: string, meta?: Record<string, unkn
 
 export { TEAM_SESSION_SETTING_PREFIX, LINKED_SESSION }
 
-type ToolStep = { id: string; label: string; status: 'running' | 'done' | 'failed' | 'stopped'; detail?: string; output?: string; at?: number; startedAt?: string; endedAt?: string }
+type ToolStep = { id: string; label: string; status: 'running' | 'done' | 'failed' | 'stopped'; detail?: string; output?: string; at?: number; startedAt?: string; endedAt?: string; edits?: FileEdit[] }
 type RunEventRow = { seq: number; type: string; payload_json: string; timestamp?: string }
 export type DecidedApproval = { id: string; title: string; command: string; isMock: boolean; decision: 'approved' | 'denied' | 'expired' | 'revoked' | 'resolution_failed' }
 
@@ -161,7 +162,7 @@ export function foldToolSteps(events: readonly RunEventRow[], ended: boolean): T
   const steps = new Map<string, ToolStep>()
   let written = 0
   for (const event of events) {
-    const payload = JSON.parse(event.payload_json) as { toolCallId?: unknown; toolName?: unknown; summary?: unknown; output?: unknown; isError?: unknown; delta?: unknown }
+    const payload = JSON.parse(event.payload_json) as { toolCallId?: unknown; toolName?: unknown; summary?: unknown; output?: unknown; isError?: unknown; delta?: unknown; edits?: unknown }
     if (event.type === 'message.delta') { if (typeof payload.delta === 'string') written += payload.delta.length; continue }
     const id = String(payload.toolCallId ?? `tool-${event.seq}`)
     if (event.type === 'tool.started') {
@@ -174,6 +175,8 @@ export function foldToolSteps(events: readonly RunEventRow[], ended: boolean): T
       const result = toolResult(payload)
       step.status = result.failed ? 'failed' : 'done'
       if (result.output) step.output = result.output
+      const edits = toolEdits(payload.edits)
+      if (edits.length) step.edits = edits
       if (event.timestamp) step.endedAt = event.timestamp
     }
   }

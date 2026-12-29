@@ -54,7 +54,7 @@ rl.on('line', (line) => {
       }) + '\\n');
     } else if (msg.params.input[0].text === 'write-evidence') {
       const notify = (method, tid, item) => process.stdout.write(JSON.stringify({ method, params: { threadId: 'thr-1', turnId: tid, item } }) + '\\n');
-      const file = id => ({ id, type: 'fileChange', status: 'completed', changes: [{path: id + '.ts', kind: {type: 'update'}, diff: 'never store me'}] });
+      const file = id => ({ id, type: 'fileChange', status: 'completed', changes: [{path: id + '.ts', kind: {type: 'update'}, diff: '@@ -1,2 +1,2 @@\\n-never store me\\n+--- new\\n+two\\n same'}, {path: 'new.ts', kind: {type: 'add'}, diff: 'one\\ntwo\\n'}, {path: 'old.ts', kind: {type: 'update', move_path: 'moved.ts'}, diff: ''}, {path: 'gone.ts', kind: {type: 'delete'}, diff: 'x\\n'}, {path: '../out.ts', kind: {type: 'add'}, diff: 'x'}] });
       notify('item/started', turnId, file('start'));
       notify('item/completed', turnId, { ...file('denied'), status: 'declined' });
       notify('item/completed', turnId, { ...file('read'), type: 'commandExecution', command: 'cat file' });
@@ -205,7 +205,9 @@ test('only a completed structured edit for the active Codex turn supplies writer
     permission: 'ask-approval', workspace: profileDir, instructions: '' })
   const events: AgentEvent[] = []
   for await (const event of adapter.run({ runId: 'live-test', session, text: 'write-evidence' })) events.push(event)
-  assert.deepEqual(events.flatMap(e => e.type === 'tool.completed' || e.type === 'tool.started' ? e.writtenPaths ?? [] : []), ['written.ts'])
+  assert.deepEqual(events.flatMap(e => e.type === 'tool.completed' || e.type === 'tool.started' ? e.writtenPaths ?? [] : []), ['written.ts', 'new.ts', 'old.ts', 'gone.ts'])
+  assert.deepEqual(events.flatMap(e => e.type === 'tool.completed' ? e.edits ?? [] : []), [{ path: join(profileDir, 'written.ts'), added: 2, removed: 1 }, { path: join(profileDir, 'new.ts'), added: 2, removed: 0 },
+    { path: join(profileDir, 'moved.ts') }, { path: join(profileDir, 'gone.ts'), added: 0, removed: 1, deleted: true }])
   assert.equal(events.some(e => JSON.stringify(e).includes('never store me')), false)
 })
 

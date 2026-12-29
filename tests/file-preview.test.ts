@@ -7,7 +7,7 @@ import { pathToFileURL } from 'node:url'
 import { linkedFile, previewKind } from '../packages/shared-types/file-preview.ts'
 import { CSV_COLUMNS, CSV_ROWS, parseCsv, readNotebook } from '../apps/desktop/src/state/previewData.ts'
 
-const { readFilePreview } = await import('../apps/desktop/electron/file-preview.ts')
+const { documentPlace, readFilePreview } = await import('../apps/desktop/electron/file-preview.ts')
 const error = async (root: string, path: string) => { const result = await readFilePreview(root, path); return 'error' in result ? result.error : 'READ' }
 
 test('a linked file is read only when it really is inside the project folder', async t => {
@@ -56,6 +56,10 @@ test('a large CSV is cut and other large files are refused', async t => {
   assert.ok('error' in large && large.why === 'large' && large.path === 'out/big.png', 'its place is told, so its folder can be shown')
   // Of a document only the size is told, never what is in it.
   assert.deepEqual(await readFilePreview(root, './out/a.pdf'), { bytes: new Uint8Array(0), size: 12, truncated: true, path: 'out/a.pdf' })
+  // Only a document that really is in the project is handed to another app.
+  assert.equal(await documentPlace(root, 'out/a.pdf'), join(await realpath(root), 'out', 'a.pdf'))
+  await writeFile(join(root, 'run.sh'), ''); await mkdir(join(root, 'dir.pdf')); await symlink(join(root, 'run.sh'), join(root, 'fake.pdf')); await symlink('/etc/hosts', join(root, 'away.pdf'))
+  for (const no of ['run.sh', 'fake.pdf', 'away.pdf', 'dir.pdf', 'none.pdf', '../a.pdf', '/etc/a.pdf']) assert.equal(await documentPlace(root, no), null, no)
   const gone = await readFilePreview(root, 'gone.md'), out = await readFilePreview(root, '../a.md')
   assert.ok('error' in gone && gone.why === 'missing' && 'error' in out && out.why === 'outside' && out.path === undefined)
 })

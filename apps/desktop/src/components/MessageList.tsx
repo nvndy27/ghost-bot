@@ -258,9 +258,9 @@ export function ReplyParts({ text, steps, streaming, end, by, status, since, err
   const first = parts[0]
   const lead = head ? first && 'steps' in first ? line(first, 0) : !first && progress ? progress : null : null
   const made = streaming ? [] : editedFiles(steps)
-  const code = made.some(path => !previewKind(path))
+  const code = made.some(file => !previewKind(file.path))
   // A document it wrote and only named has no card yet; one it linked has.
-  const unlinked = code ? [] : made.filter(path => text.includes(fileName(path)) && !text.replace(/`/g, '').includes(fileName(path) + ')'))
+  const unlinked = code ? [] : made.filter(file => !file.deleted).map(file => file.path).filter(path => text.includes(fileName(path)) && !text.replace(/`/g, '').includes(fileName(path) + ')'))
   return <>
     {head && <div className="gb-assistant-author">{head}{lead ?? (time && <small className="gb-muted">{time}</small>)}</div>}
     {parts.map((part, index) => 'steps' in part
@@ -268,7 +268,7 @@ export function ReplyParts({ text, steps, streaming, end, by, status, since, err
       : <ReplyText key={`t${index}`} text={part.text} streaming={streaming && part === last} />)}
     {!streaming && by === 'you' && !(last && 'steps' in last) && <div className="gb-step-line"><span className="gb-step-line-head">
       <Square size={ICON_SIZE.xs} strokeWidth={ICON_STROKE} aria-hidden="true" /><span className="gb-step-line-text">Stopped by you</span></span></div>}
-    {code ? <EditedFiles paths={made} /> : unlinked.length > 0 && <FileResults paths={unlinked} />}
+    {code ? <EditedFiles files={made} /> : unlinked.length > 0 && <FileResults paths={unlinked} />}
     {/* No step runs and nothing new is written: say what it waits on. */}
     {!(lead && !first) && progress}
     {/* A reply cut short by an error keeps saying why, under the text it did write. */}

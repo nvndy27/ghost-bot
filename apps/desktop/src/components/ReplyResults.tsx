@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Check, ChevronRight, Copy, Download, Globe } from 'lucide-react'
+import type { FileEdit } from '@ghost-bot/shared-types/runtime'
 import { asCsv, asTsv, shortUrl, siteOf } from '../state/fileCards.ts'
 import { openFileRef } from '../state/fileRef.ts'
 import { requestWorkspace } from '../workspace/workspaceEvents.ts'
@@ -52,16 +53,18 @@ export function LinkRows({ links }: { links: WebLink[] }) {
 }
 
 /** The files the bot edited in this reply. */
-export function EditedFiles({ paths }: { paths: string[] }) {
+export function EditedFiles({ files }: { files: FileEdit[] }) {
   const [all, setAll] = useState(false)
-  const shown = all || paths.length <= 5 ? paths : paths.slice(0, 4)
+  const shown = all || files.length <= 5 ? files : files.slice(0, 4)
   return <section className="gb-edited" aria-label="Files changed">
-    <header><strong>{paths.length} {paths.length === 1 ? 'file' : 'files'} changed</strong>
+    <header><strong>{files.length} {files.length === 1 ? 'file' : 'files'} changed</strong>
       <button type="button" className="gb-result-button" onClick={() => requestWorkspace({ kind: 'inspector', tab: 'Changes' })}>Review changes</button></header>
-    <ul>{shown.map(path => {
+    <ul>{shown.map(({ path, added, removed, deleted }) => {
       const at = Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\'))
-      return <li key={path}><button type="button" title={path} onClick={() => openFileRef({ path })}><strong>{path.slice(at + 1)}</strong><small>{path.slice(0, Math.max(at, 0)).split(/[\\/]/).filter(Boolean).slice(-2).join('/')}</small></button></li>
+      return <li key={path}><button type="button" title={path} disabled={deleted} onClick={() => openFileRef({ path })}><strong>{path.slice(at + 1)}</strong><small>{path.slice(0, Math.max(at, 0)).split(/[\\/]/).filter(Boolean).slice(-2).join('/')}</small>
+        {deleted ? <span className="gb-edited-count">Deleted</span> : added !== undefined && removed !== undefined && <span className="gb-edited-count" role="img" aria-label={`${added} ${added === 1 ? 'line' : 'lines'} added, ${removed} removed`}>
+          {added > 0 && <ins>+{added}</ins>}{removed > 0 && <del>−{removed}</del>}</span>}</button></li>
     })}</ul>
-    {shown.length < paths.length && <button type="button" className="gb-edited-more" onClick={() => setAll(true)}>Show {paths.length - shown.length} more</button>}
+    {shown.length < files.length && <button type="button" className="gb-edited-more" onClick={() => setAll(true)}>Show {files.length - shown.length} more</button>}
   </section>
 }

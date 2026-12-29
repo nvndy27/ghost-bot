@@ -1,6 +1,6 @@
 import type { WorkspaceTabId } from '@ghost-bot/shared-types/ipc'
 import type { AvatarConfig } from '@ghost-bot/avatar/presets'
-import type { PermissionMode } from '@ghost-bot/shared-types/runtime'
+import type { FileEdit, PermissionMode } from '@ghost-bot/shared-types/runtime'
 
 export type AvatarStatus =
   | 'idle'
@@ -36,6 +36,8 @@ export interface ToolStep {
   at?: number
   startedAt?: string
   endedAt?: string
+  /** The files it wrote, when the provider says so. */
+  edits?: FileEdit[]
 }
 
 export interface PendingApproval {

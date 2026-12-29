@@ -1,3 +1,4 @@
+import type { FileEdit } from '@ghost-bot/shared-types/runtime'
 import type { ToolStep } from '../types/workspace.ts'
 
 /** Words and small pieces the result cards of a reply are made of (LinkedFile.tsx, ReplyResults.tsx). */
@@ -35,11 +36,20 @@ export function paperLines(source: string, markdown: boolean): { text: string; h
   return lines
 }
 
-/** The files a reply's own edits wrote, once each. Providers that do not name the file of an edit give none. */
-export function editedFiles(steps: readonly ToolStep[]): string[] {
-  // A detail is cut at 200 characters, so one that long may not be the whole path.
-  return [...new Set(steps.flatMap(step => step.status === 'done' && /^(?:edit|multiedit|write|write_to_file|replace_file_content|multi_replace_file_content)$/i.test(step.label) &&
-    step.detail && step.detail.length < 200 ? [step.detail] : []))]
+/** The files a reply's own edits wrote, once each, with the lines of all its edits together. A file with an edit nobody counted has no counts. */
+export function editedFiles(steps: readonly ToolStep[]): FileEdit[] {
+  const files = new Map<string, FileEdit>()
+  for (const step of steps) {
+    if (step.status !== 'done') continue
+    // Antigravity and old replies only name the file in the detail, which is cut at 200 characters: one that long may not be the whole path.
+    const named = /^(?:edit|multiedit|write|write_to_file|replace_file_content|multi_replace_file_content)$/i.test(step.label) && step.detail && step.detail.length < 200 ? [{ path: step.detail }] : []
+    for (const { path, added, removed, deleted } of (step.edits ?? named) as FileEdit[]) {
+      const before = files.get(path)
+      const counted = added !== undefined && removed !== undefined && (!before || before.added !== undefined)
+      files.set(path, { path, ...(counted ? { added: (before?.added ?? 0) + added, removed: (before?.removed ?? 0) + removed } : {}), ...(deleted ? { deleted } : {}) })
+    }
+  }
+  return [...files.values()]
 }
 
 /** A web address as short words: the site, then the start of what follows. */

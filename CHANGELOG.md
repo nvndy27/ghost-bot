@@ -10,7 +10,9 @@
 
 - Copy is always visible on code and tables, and a table can be saved as CSV.
 
-- A reply that edited code lists the files, with Review changes (Claude and Antigravity).
+- A reply that edited code lists the files, with Review changes and, for Claude and Codex, the lines added and removed.
+
+- A PDF, Word, Excel or PowerPoint file opens from its card in the app you use for it.
 
 - Your messages are neutral grey, chat text is one step larger, and a chat with one bot no longer repeats its name over every reply.
 

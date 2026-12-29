@@ -57,7 +57,7 @@ import type {
 } from '@ghost-bot/shared-types/ipc'
 import type { ProjectEntry } from '@ghost-bot/shared-types/project-registry'
 import type { PermissionMode } from '@ghost-bot/shared-types/runtime'
-import { toolResult } from '@ghost-bot/shared-types/tool-result'
+import { toolEdits, toolResult } from '@ghost-bot/shared-types/tool-result'
 import { PanelRight, X } from 'lucide-react'
 import { BotEditorModal } from './components/BotEditorModal.tsx'
 import { ICON_SIZE, ICON_STROKE, IconButton } from './components/IconButton.tsx'
@@ -809,8 +809,9 @@ export function App({
               } else if (evt.type === 'tool.completed') {
                 const toolId = String(evt.payload.toolCallId ?? '')
                 const { failed, output } = toolResult(evt.payload)
+                const edits = toolEdits(evt.payload.edits)
                 nextTools = nextTools.map((t) =>
-                  t.id === toolId ? { ...t, status: failed ? 'failed' as const : 'done' as const, ...(output ? { output } : {}), endedAt: evt.timestamp } : t,
+                  t.id === toolId ? { ...t, status: failed ? 'failed' as const : 'done' as const, ...(output ? { output } : {}), ...(edits.length ? { edits } : {}), endedAt: evt.timestamp } : t,
                 )
               } else if (evt.type === 'approval.requested') {
                 const appId = String(evt.payload.approvalId ?? 'approval')

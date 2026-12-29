@@ -11,6 +11,16 @@ const inside = (root: string, path: string) => {
     !(process.platform === 'win32' && from.includes(':'))
 }
 
+/** The real place of a document inside the project, to hand to the app the person uses for it; null for anything else. */
+export async function documentPlace(root: string, link: string): Promise<string | null> {
+  const path = resolve(root, link)
+  if (previewKind(path) !== 'document' || !inside(resolve(root), path)) return null
+  try {
+    const real = await realpath(path)
+    return inside(await realpath(root), real) && previewKind(real) === 'document' && (await lstat(real)).isFile() ? real : null
+  } catch { return null }
+}
+
 /** Reads a file a bot linked to, only if it really is inside the project folder. Nothing outside it is touched. */
 export async function readFilePreview(root: string, link: string): Promise<FilePreview> {
   // A file address on Windows arrives as /C:/folder/name.

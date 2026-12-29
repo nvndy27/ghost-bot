@@ -47,6 +47,7 @@ const bridge: GhostBotBridge = {
   listProjectFiles: (input) => ipcRenderer.invoke('ghost:project-registry:files:list', input),
   readProjectFile: (input) => ipcRenderer.invoke('ghost:project-registry:files:read', input),
   revealProjectFile: (input) => ipcRenderer.invoke('ghost:project-registry:files:reveal', input),
+  openProjectFile: (input) => ipcRenderer.invoke('ghost:project-registry:files:open', input),
   previewProjectFile: (input) => ipcRenderer.invoke('ghost:project-registry:files:preview', input),
   previewSharedRules: input=>ipcRenderer.invoke('ghost:project-registry:rules:preview',input),
   writeSharedRules: input=>ipcRenderer.invoke('ghost:project-registry:rules:write',input),

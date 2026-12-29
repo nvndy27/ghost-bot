@@ -255,6 +255,11 @@ p.gb-step-line-head { cursor: default; }
 .gb-edited li > button:hover { background: var(--gb-surface-hover); }
 .gb-edited li strong { flex: 0 1 auto; min-width: 0; overflow: hidden; font-size: var(--gb-text-md); font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
 .gb-edited li small { flex: 1; min-width: 0; overflow: hidden; font-size: var(--gb-text-xs); color: var(--gb-muted); text-overflow: ellipsis; white-space: nowrap; }
+.gb-edited li > button:disabled { cursor: default; }
+.gb-edited li > button:disabled:hover { background: none; }
+.gb-edited-count { display: inline-flex; flex: none; gap: 6px; font-size: var(--gb-text-xs); color: var(--gb-muted); font-variant-numeric: tabular-nums; }
+.gb-edited-count ins { color: var(--gb-success); text-decoration: none; }
+.gb-edited-count del { color: var(--gb-danger); text-decoration: none; }
 .gb-edited-more { min-height: 32px; margin: 0 0 var(--gb-space-2); padding: 0 var(--gb-space-4); border: 0; background: none; color: var(--gb-muted); font: inherit; font-size: var(--gb-text-sm); cursor: pointer; }
 .gb-edited-more:hover { color: var(--gb-text); }
 

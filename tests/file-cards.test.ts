@@ -18,7 +18,10 @@ test('the small page has the first lines without Markdown marks', () => {
 test('edited files: finished edits only, once each, and no path that was cut', () => {
   const step = (label: string, detail: string | undefined, status: ToolStep['status'] = 'done'): ToolStep => ({ id: label + detail, label, status, ...(detail ? { detail } : {}) })
   assert.deepEqual(editedFiles([step('Edit', 'a.ts'), step('Write', 'b.md'), step('Edit', 'a.ts'), step('Edit', 'c.ts', 'failed'), step('Read', 'd.ts'),
-    step('fileChange', undefined), step('Write', 'x'.repeat(200))]), ['a.ts', 'b.md'])
+    step('fileChange', undefined), step('Write', 'x'.repeat(200))]), [{ path: 'a.ts' }, { path: 'b.md' }])
+  const wrote = (...edits: ToolStep['edits'] & object): ToolStep => ({ id: 'e', label: 'fileChange', status: 'done', edits })
+  assert.deepEqual(editedFiles([wrote({ path: 'a.ts', added: 2, removed: 1 }, { path: 'b.ts', added: 1, removed: 0 }, { path: 'c.ts', added: 0, removed: 9, deleted: true }), wrote({ path: 'a.ts', added: 3, removed: 0 }, { path: 'b.ts' })]),
+    [{ path: 'a.ts', added: 5, removed: 1 }, { path: 'b.ts' }, { path: 'c.ts', added: 0, removed: 9, deleted: true }], 'an edit nobody counted leaves the file without counts')
 })
 
 test('a table leaves as cells, and a formula in it is only text', () => {

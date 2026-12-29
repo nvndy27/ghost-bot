@@ -46,7 +46,7 @@ function FileCard({ projectId, path }: { projectId: string; path: string }) {
   const [file] = useFilePreview(projectId, path, useNear(box))
   const name = nameOf(path)
   const trouble = file && 'error' in file ? file : undefined
-  // A document opens in the app the person uses for it, so its folder is the way there.
+  // A document opens in the app the person uses for it.
   const outside = previewKind(path) === 'document'
   return <section ref={box} className="gb-file-card" aria-label={name}>
     <div className="gb-file-card-words">
@@ -56,13 +56,24 @@ function FileCard({ projectId, path }: { projectId: string; path: string }) {
       <div className="gb-file-card-actions">
         {trouble?.why === 'missing' ? <button type="button" className="gb-result-button" onClick={() => requestWorkspace({ kind: 'inspector', tab: 'Files' })}>Find in Files</button>
           : trouble && !trouble.path ? null
-          : outside || trouble ? <RevealButton projectId={projectId} path={trouble?.path ?? (file && 'size' in file ? file.path : undefined)} />
+          : trouble ? <RevealButton projectId={projectId} path={trouble.path} />
+          : outside ? <DocumentButtons projectId={projectId} path={file && 'size' in file ? file.path : undefined} />
           : <><button type="button" className="gb-result-button" aria-label={`Open ${name}`} onClick={() => open(placeOf(file, path))}>Open</button>
             {file && 'size' in file && <Reveal projectId={projectId} path={file.path} />}</>}
       </div>
     </div>
     <Paper path={path} file={file} />
   </section>
+}
+
+const openDocument = (projectId: string, path: string) =>
+  (window.ghostBot?.openProjectFile?.({ projectId, relativePath: path }) ?? Promise.resolve(false)).catch(() => false)
+
+function DocumentButtons({ projectId, path }: { projectId: string; path: string | undefined }) {
+  const [failed, setFailed] = useState(false)
+  return <><button type="button" className="gb-result-button" disabled={!path} onClick={() => void openDocument(projectId, path!).then(opened => setFailed(!opened))}>Open in default app</button>
+    {path && <Reveal projectId={projectId} path={path} />}
+    {failed && <small role="alert">No app could open it.</small>}</>
 }
 
 function RevealButton({ projectId, path }: { projectId: string; path: string | undefined }) {
@@ -140,15 +151,15 @@ function ShelfItem({ projectId, path, row }: { projectId: string; path: string; 
   const box = useRef<HTMLButtonElement>(null)
   const near = useNear(box)
   const [file] = useFilePreview(projectId, path, near && small(path))
-  const [gone, setGone] = useState(false)
+  const [failed, setFailed] = useState(false)
   const name = nameOf(path)
   const document = previewKind(path) === 'document'
-  const trouble = file && 'error' in file ? file.why ? TROUBLE[file.why] : file.error : gone ? 'The folder could not be shown' : undefined
+  const trouble = file && 'error' in file ? file.why ? TROUBLE[file.why] : file.error : failed ? 'No app could open it' : undefined
   return <button ref={box} type="button" className={row ? 'gb-result-row' : 'gb-shelf-page'} disabled={Boolean(file && 'error' in file)}
-    title={document ? `${path}: show in folder` : path} aria-label={`${document ? 'Show in folder' : 'Open'} ${name}`}
+    title={document ? `${path}: opens in its default app` : path} aria-label={`Open ${name}${document ? ' in its default app' : ''}`}
     onClick={() => {
       if (!document) { open(placeOf(file, path)); return }
-      if (file && 'size' in file) void window.ghostBot?.revealProjectFile?.({ projectId, relativePath: file.path }).then(shown => setGone(!shown), () => setGone(true))
+      if (file && 'size' in file) void openDocument(projectId, file.path).then(opened => setFailed(!opened))
     }}>
     <Paper path={path} file={file} />
     <span><strong>{name}</strong><small data-why={trouble ? 'other' : undefined}>{trouble ?? (file && 'size' in file ? sizeText(file.size) : typeName(path))}</small></span>

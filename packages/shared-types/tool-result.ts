@@ -1,3 +1,4 @@
+import type { FileEdit } from './runtime.ts'
 /** Keys, tokens and passwords by shape and by the name in front of them. Text that leaves its place goes through this. */
 export const maskSecrets = (text: string) => text
   .replace(/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(-----END [A-Z ]*PRIVATE KEY-----|$)/g, '[hidden private key]')
@@ -22,6 +23,13 @@ export function toolOutput(value: unknown): string | undefined {
   const text = maskSecrets(whole).trim()
   if (!text) return undefined
   return text.length > TOOL_OUTPUT_MAX || end.length < raw.length ? `… (start left out)\n${text.slice(-(TOOL_OUTPUT_MAX - 20))}` : text
+}
+
+/** The files a finished step wrote, from its event. Anything not in the expected form is left out. */
+export function toolEdits(value: unknown): FileEdit[] {
+  const count = (value: unknown) => Number.isSafeInteger(value) && (value as number) >= 0
+  return (Array.isArray(value) ? value.slice(0, 128) : []).flatMap(edit => edit && typeof edit.path === 'string' && edit.path
+    ? [{ path: edit.path, ...(count(edit.added) && count(edit.removed) ? { added: edit.added, removed: edit.removed } : {}), ...(edit.deleted === true ? { deleted: true } : {}) }] : [])
 }
 
 /** How a finished step ended, from its event. The bare words "ok" and "failed" say nothing more than the icon does. */

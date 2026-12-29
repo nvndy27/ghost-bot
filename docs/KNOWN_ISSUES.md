@@ -1,7 +1,7 @@
 ## Results in the chat (#340)
 
-- PDF and Office files are not drawn in the app: their card shows the folder. Opening them in the default app, and drawing a PDF, need a change in `electron/main.ts`, left until #336 is merged.
-- Codex reports an edit without its file, so its replies have no `N files changed` card. The card has no line counts.
+- PDF and Office files are not drawn in the app; their card opens them in the default app.
+- Line counts in `N files changed`: Antigravity gives none. Claude's are read from `tool_use_result` of a saved file, a field not yet confirmed with the real CLI; without it the file shows no counts. Replies saved before this have none, and Codex replies saved before this have no card.
 - Open changes Chat to Split, as every open file does, so the file is not inside the right panel itself.
 
 ## Open an agent and send (#296)

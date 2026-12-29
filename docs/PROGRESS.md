@@ -6,6 +6,7 @@ Evidence for recent work, newest first. It says what was checked at the time, no
 
 - `tests/chat-results-electron.test.ts` (the built app on Linux, with a saved conversation put in its place): file card, five files with one missing, picture, table saved as CSV, link rows, code, files changed, Open beside the chat, Preview and Source, dark and light. `tests/file-cards.test.ts` (5), three new tests in `tests/safe-markdown.test.ts`, more cases in `tests/file-preview.test.ts`.
 - The offline tests were run in a container without Bubblewrap, the native terminal and a key store. The files that failed there, and every other Electron test, were run on `main` too: the same tests fail on both.
+- Added later the same day: a PDF goes to the default app (the call is caught in the test, no app was started), and the files of Codex edits with line counts, in the same test and in `codex-adapter`, `claude-plan-cli`, `step-output`, `file-preview`. The form of Codex's changes was compared with its source.
 - Not run: Windows; a reply from a real Claude, Codex or Antigravity; sound and video in the built app; a group.
 
 ## Bot motion (#337), 2026-12-29
