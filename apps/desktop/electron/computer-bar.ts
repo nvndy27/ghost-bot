@@ -207,7 +207,10 @@ export class ComputerBar {
     if (this.overlay.webContents.isLoading()) return
     this.overlay.setBounds(area)
     this.overlay.webContents.send('ghost:desktop-control:view', view)
-    if (!this.overlay.isVisible()) { this.overlay.showInactive(); this.bar?.moveTop() }
+    if (!this.overlay.isVisible()) this.overlay.showInactive()
+    // An app's open menu is on top as well, and the newest one wins: without this it covers the bot's pointer.
+    this.overlay.moveTop()
+    this.bar?.moveTop()
   }
 
   close(): void {
