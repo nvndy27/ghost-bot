@@ -16,7 +16,6 @@ const bridge: GhostBotBridge = {
     return () => ipcRenderer.removeListener(channel, receive)
   },
   getAppInfo: () => ipcRenderer.invoke('ghost:app:info', {}),
-  setNativeTheme: (theme) => ipcRenderer.invoke('ghost:app:theme', { theme }),
   getAvailableUpdate: () => ipcRenderer.invoke('ghost:update:check', {}),
   openAvailableUpdate: () => ipcRenderer.invoke('ghost:update:open', {}),
   getDaemonHealth: () => ipcRenderer.invoke('ghost:daemon:health', {}),

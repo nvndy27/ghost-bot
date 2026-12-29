@@ -86,10 +86,9 @@ export function BotAvatar({
         height={size}
         style={{ display: 'block', overflow: 'visible' }}
       >
-        <g
-          className="gb-avatar-body"
-          transform={`rotate(${config.rotation} 40 40)`}
-        >
+        {/* Tilt sits outside the animated group: a CSS animation replaces the transform of the element it runs on. */}
+        <g transform={`rotate(${config.rotation} 40 40)`}>
+        <g className="gb-avatar-body">
           <path d={preset.path} fill={config.color} />
           <g className="gb-avatar-eyes">
             {eyeStyle === 'classic' && (
@@ -137,6 +136,7 @@ export function BotAvatar({
               </>
             )}
           </g>
+        </g>
         </g>
       </svg>
       {status === 'error' && (
