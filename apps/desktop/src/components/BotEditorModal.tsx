@@ -368,7 +368,7 @@ export function BotEditorModal({
     modalRef={modalRef} busy={submitting} onClose={attemptClose} onSubmit={() => void handleSubmit()}
     look={<>
       <div className="gb-editor-preview">
-        <BotAvatar config={avatar} status="idle" size={92} label="Bot avatar live preview" />
+        <BotAvatar config={avatar} size={92} motion={{ id: 'editor', as: 'full' }} label="Bot avatar live preview" />
         <span>
           <IconButton label="Surprise me" onClick={handleRandomize}><Dices {...icon} /></IconButton>
           <IconButton label="Import SVG" disabled={!canImportSvg} onClick={() => svgInput.current?.click()}><Upload {...icon} /></IconButton>

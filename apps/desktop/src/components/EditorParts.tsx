@@ -22,7 +22,7 @@ export function EditorFrame({ title, label, look, starts, foot, busy, modalRef, 
     onMouseDown={(event) => { if (event.target === event.currentTarget) onClose() }}>
     <div ref={modalRef} tabIndex={-1} className="gb-modal gb-editor">
       <form className="gb-editor-form" noValidate aria-busy={busy} onSubmit={(event: FormEvent) => { event.preventDefault(); onSubmit() }}>
-        <aside className="gb-editor-look" aria-label="Look"><h1>{title}</h1>{look}</aside>
+        <aside className="gb-editor-look" data-gaze-area aria-label="Look"><h1>{title}</h1>{look}</aside>
         <div className="gb-editor-main">
           <div className="gb-editor-body">
             <div className="gb-editor-start">

@@ -1,4 +1,5 @@
 import { agentsChanged } from './state/agentSetup.ts'
+import { statusSince } from './state/avatarMotion.ts'
 import { GroupRunIntent,resolveGroupRunSelection,type GroupRunIntentToken } from './state/groupRunSelection.ts'
 import { NavigationIntent } from './state/navigationIntent.ts'
 import { DailySummaryCard } from './components/DailySummaryCard.tsx'
@@ -735,6 +736,8 @@ export function App({
     }
 
     let failures = 0
+    // Thinking until the first word or tool, Working from then on.
+    let wrote = false
     const markSilent = (silent: boolean) => setMessagesBySession((prev) => {
       const list = prev[sessionId]
       if (!list?.some((m) => m.role === 'assistant' && m.streaming && (silent ? m.reconnecting !== DAEMON_SILENT : m.reconnecting === DAEMON_SILENT))) return prev
@@ -766,6 +769,7 @@ export function App({
           markSilent(false)
         }
 
+        wrote ||= collectedEvents.some((evt) => evt.type === 'message.delta' || evt.type === 'tool.started')
         if (collectedEvents.length > 0) {
           runSeqCursorRef.current.set(run.id, afterSeq)
           setSessionStats(prev => {
@@ -878,10 +882,10 @@ export function App({
               return {
                 ...b,
                 statusLabel: latestRun.status === 'failed' ? 'Error' : 'Ready',
-                avatarStatus: latestRun.status === 'completed' ? 'completed' : 'idle',
+                avatarStatus: latestRun.status === 'completed' ? 'completed' : latestRun.status === 'failed' ? 'error' : 'idle',
               }
             }
-            return { ...b, statusLabel: latestRun.status === 'cancelling' ? 'Stopping…' : 'Thinking...', avatarStatus: 'thinking' }
+            return { ...b, statusLabel: latestRun.status === 'cancelling' ? 'Stopping…' : 'Thinking...', avatarStatus: wrote ? 'working' : 'thinking' }
           }),
         )
 
@@ -3126,6 +3130,13 @@ export function App({
   })
 
   const waitingBotIds = new Set(backgroundActivities.flatMap(item => item.status === 'awaiting_approval' && item.botId ? [item.botId] : []))
+  // Every bot's status is noted, drawn or not: a chat opened later must not play what happened before.
+  useEffect(() => {
+    for (const bot of bots) {
+      statusSince(bot.id, bot.avatarStatus)
+      statusSince(`list:${bot.id}`, waitingBotIds.has(bot.id) ? 'approval' : bot.avatarStatus)
+    }
+  })
 
   const handleSelectBackgroundActivity = (item: BackgroundActivityItem) => {
     if (item.kind === 'terminal') {
