@@ -67,6 +67,8 @@ import { isMessageHit } from './state/chatSearch.ts'
 import { ArchivedSearchTranscript, type HistoryRow } from './components/ArchivedSearchTranscript.tsx'
 import { ChatHeader } from './components/ChatHeader.tsx'
 import { BotBrowserStatus } from './components/workspace/BotBrowserStatus.tsx'
+import { ComputerStatus } from './components/computer/ComputerStatus.tsx'
+import { showPanelSection } from './components/PanelShell.tsx'
 import { setBrowserView } from './state/botBrowsers.ts'
 import { useFileConflicts } from './hooks/useFileConflicts.ts'
 import { FileConflictCard, FileConflictDiff, FilesInUse } from './components/FileConflicts.tsx'
@@ -3775,6 +3777,7 @@ export function App({
         setBrowserView('bot')
         setShowBrowser(true)
       }} />
+      <ComputerStatus bots={bots} onShow={botId => { if (botId !== activeBotId || activeTeamId) handleSelectBot(botId); showPanelSection('computer'); updateAppearance({ rightCollapsed: false }) }} />
       <BotEditorModal
         open={botEditor.open}
         mode={botEditor.mode}

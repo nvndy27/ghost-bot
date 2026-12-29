@@ -1,3 +1,4 @@
+import type { DesktopControlBridge } from './desktop-control.ts'
 import {
   WorkspaceDiscoveryOperationSchema, WorkspacePreviewInputSchema, WorkspaceSearchInputSchema,
   type WorkspacePreviewResult, type WorkspaceSearchResult,
@@ -2730,6 +2731,8 @@ export interface AccountsBridge {
 export type AgentSession = { agent: 'claude' | 'codex'; id: string; cwd: string; title: string; updatedAt: number; summary?: string }
 
 export interface GhostBotBridge extends ProjectRegistryBridge {
+  /** Computer use on the person's own screen. */
+  desktopControl?: DesktopControlBridge & { onShowBot(listener: (botId: string) => void): () => void }
   listWorkspaceRuntimes(): Promise<WorkspaceRuntimeCatalog>
   getAgentUsage?(): Promise<AgentUsage[]>
   /** Past Claude Code and Codex sessions in this project's folder, or in every folder when `all`. */

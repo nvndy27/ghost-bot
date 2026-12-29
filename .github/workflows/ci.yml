@@ -317,6 +317,10 @@ jobs:
           node-version: '24'
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - name: Build the Computer use helper
+        timeout-minutes: 6
+        working-directory: native/computer-helper
+        run: cargo build --locked --release
       - name: Build unsigned per-user installer
         timeout-minutes: 8
         run: pnpm package:windows

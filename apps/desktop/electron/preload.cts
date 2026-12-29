@@ -1,7 +1,26 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import type { GhostBotBridge } from '@ghost-bot/shared-types/ipc'
 
+const CONTROL = 'ghost:desktop-control:'
+const onControl = <T,>(name: string, listener: (value: T) => void) => {
+  const receive = (_event: Electron.IpcRendererEvent, value: T) => listener(value)
+  ipcRenderer.on(CONTROL + name, receive)
+  return () => { ipcRenderer.removeListener(CONTROL + name, receive) }
+}
 const bridge: GhostBotBridge = {
+  desktopControl: {
+    status: () => ipcRenderer.invoke(CONTROL + 'status'),
+    start: input => ipcRenderer.invoke(CONTROL + 'start', input),
+    command: input => ipcRenderer.invoke(CONTROL + 'command', input),
+    grants: () => ipcRenderer.invoke(CONTROL + 'grants'),
+    revoke: input => ipcRenderer.invoke(CONTROL + 'revoke', input),
+    history: botId => ipcRenderer.invoke(CONTROL + 'history', botId),
+    onSession: listener => { void ipcRenderer.invoke(CONTROL + 'session').then(listener, () => {}); return onControl('changed', listener) },
+    openBar: botId => ipcRenderer.invoke(CONTROL + 'open', botId),
+    showNotes: value => ipcRenderer.invoke(CONTROL + 'notes', value),
+    onShowBot: listener => onControl('show-bot', listener),
+    onPointer: listener => onControl('pointer', listener),
+  },
   getAgentUsage: () => ipcRenderer.invoke('ghost:workspace:agent-usage', {}),
   listAgentSessions: (projectId, all) => ipcRenderer.invoke('ghost:workspace:agent-sessions', { projectId, all: all === true }),
   getPermissions: () => ipcRenderer.invoke('ghost:permissions:get'),

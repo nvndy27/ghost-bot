@@ -8,6 +8,7 @@
 .gb-panel-rail .gb-icon-btn { flex: none; }
 .gb-panel-rail .gb-icon-btn { position: relative; }
 .gb-panel-live { position: absolute; top: 4px; right: 4px; width: 7px; height: 7px; border-radius: 50%; background: var(--gb-success); }
+.gb-panel-live[data-waits] { background: var(--gb-warning); }
 .gb-right-panel .gb-panel-rail .gb-icon-btn.active { background: var(--gb-surface); color: var(--gb-text); }
 .gb-panel-end { display: flex; flex-direction: column; gap: 4px; margin-top: auto; padding-top: 4px; }
 

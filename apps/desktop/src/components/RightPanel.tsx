@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { PrivateTaskChatRecord } from '@ghost-bot/shared-types/ipc'
+import { ComputerTab } from './computer/ComputerTab.tsx'
 import { Loader2, Settings2 } from 'lucide-react'
 import { openFileRefEvent } from '../state/fileRef.ts'
 import type { SessionStats } from '../state/sessionStats.ts'
@@ -131,6 +132,7 @@ export function RightPanel({
       </>}
       {TERMINAL_SECTIONS.map(item => section === item.id && <TerminalSection key={item.id} tab={item.tab} projectId={projectId} focusPath={item.id === 'git' ? gitFocus.path : undefined} />)}
       {section === 'browser' && <div className="gb-browser-drawer-wrap"><WorkspaceBrowserTab visible={visible} isMockMode={isMockMode} bots={bot ? [bot] : []} /></div>}
+      {section === 'computer' && <ComputerTab bots={bot ? [bot] : []} onBrowser={() => setSection('browser')} />}
     </PanelShell>
   )
 }

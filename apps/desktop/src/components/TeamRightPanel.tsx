@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import type { TeamRecordDto } from '@ghost-bot/shared-types/ipc'
+import { ComputerTab } from './computer/ComputerTab.tsx'
 import { ListChecks, MessagesSquare, RefreshCw, Settings2, Plus, Users } from 'lucide-react'
 import type { WorkspaceBot } from '../types/workspace.ts'
 import { elapsed } from '../state/userText.ts'
@@ -71,6 +72,7 @@ export function TeamRightPanel({
       chat={{ name: team.name, mark: <span className="gb-group-tile"><TeamAvatar appearance={team.appearance} memberIds={team.memberBotIds} bots={bots} size={18} /></span> }}>
       {TERMINAL_SECTIONS.map(item => section === item.id && <TerminalSection key={item.id} tab={item.tab} projectId={projectId} focusPath={item.id === 'git' ? gitPath : undefined} />)}
       {section === 'browser' && <div className="gb-browser-drawer-wrap"><WorkspaceBrowserTab visible isMockMode={isMockMode} bots={bots.filter(bot => team.memberBotIds.includes(bot.id))} /></div>}
+      {section === 'computer' && <ComputerTab bots={bots.filter(bot => team.memberBotIds.includes(bot.id))} onBrowser={() => setSection('browser')} />}
       {section === 'preview' && live && <ChatTerminal terminal={terminal} />}
       {section === 'preview' && !live && <>
         <section className="gb-panel-body" aria-label="Team activity panel">

@@ -1,6 +1,7 @@
 ## Computer use and calls (#335)
 
-- There is no interface yet, and the installer does not carry the helper. For developers: `GHOST_BOT_COMPUTER_HELPER` names the helper and `GHOST_BOT_COMPUTER_UNMEASURED=1` allows a model that was not measured.
+- The Windows installer carries the helper, but no model has passed the measurement, so the Computer tab says Not available. For a try-out: start Ghost Bot with `GHOST_BOT_COMPUTER_UNMEASURED=1`; `GHOST_BOT_COMPUTER_HELPER` names another helper.
+- The bar has no phone button and Ctrl Alt G cannot be held for a call: the call has no interface yet. The panel shows no small picture of the app.
 - No real model has been measured. The picture connections were tried only with stand-in CLIs, and that Codex takes the settings which turn its tools off has not been seen with a real Codex.
 - Windows was tried only on a hosted computer: one screen, 100%, no Unikey and no other antivirus than Defender.
 - A program is known by its path, not its signature.

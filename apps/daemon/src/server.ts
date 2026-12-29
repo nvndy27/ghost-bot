@@ -146,7 +146,7 @@ import { TeamMemberRoutingService, liftTeamLimits, pruneArchivedTeamMembers } fr
 import { TeamsExecutionBridge } from './teams/execution-bridge.ts'
 import { TeamsService } from './teams/service.ts'
 import { ComputerUseService } from './computer-use/service.ts'
-import { pictureModelFor } from './computer-use/desktop-models.ts'
+import { MEASURED, pictureModelFor } from './computer-use/desktop-models.ts'
 import { DesktopControlService, helperStarter, type DesktopControlOptions } from './computer-use/desktop-service.ts'
 import { handleDesktopRequest } from './computer-use/desktop-routes.ts'
 import { assertLoopbackOpenAiCompatBaseUrl } from '@ghost-bot/runtime-adapters/openai-compat'
@@ -512,7 +512,8 @@ export class GhostBotDaemon {
     this.computerUseService = new ComputerUseService(dbHandle, this.botRepo, policyBroker)
     this.computerUseService.reconcileOnStartup()
     this.desktopControl = new DesktopControlService(dbHandle, this.botRepo, this.options.testDesktopControl ?? {
-      startHelper: this.options.computerHelper && this.runtimeMode === 'codex' && this.options.socketPath ? helperStarter(this.options.computerHelper) : null,
+      // Off until a model has shown that it finds the right place on a screen.
+      startHelper: (MEASURED.length || this.options.computerUnmeasured) && this.options.computerHelper && this.runtimeMode === 'codex' && this.options.socketPath ? helperStarter(this.options.computerHelper) : null,
       modelFor: bot => pictureModelFor(bot, { claude: this.claudePlan, claudeCommand: this.options.claudeCommand ?? null, antigravity: this.antigravity,
         hostHome: this.options.hostHome ?? null, registry: this.runtimeRegistry, unmeasured: this.options.computerUnmeasured ?? false }),
     })

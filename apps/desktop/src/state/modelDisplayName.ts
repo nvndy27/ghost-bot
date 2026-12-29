@@ -12,6 +12,8 @@ export function formatModelDisplayName(id: string, label?: string): string {
   let machine = (title || id).trim().split('/').at(-1) ?? id
   machine = machine.replace(/[-_]\d{4}-\d{2}-\d{2}$/, (date) => ' ' + date.slice(1))
   machine = machine.replace(/^(gpt)[-_](?=\d)/i, 'GPT.')
+  // Claude writes its version with a dash: claude-sonnet-5-6.
+  machine = machine.replace(/^(claude-[a-z]+-\d)-(\d)(?=-|$)/i, '$1.$2')
   const tokens = machine.split(/[-_\s]+/).filter(Boolean)
   return tokens.map((word, index) => {
     if (index === 0 && /^GPT\./.test(word)) return word.replace('GPT.', 'GPT-')

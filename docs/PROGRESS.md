@@ -2,6 +2,12 @@
 
 Evidence for recent work, newest first. It says what was checked at the time, not how the app looks or should look now: that is [the design](DESIGN_SYSTEM.md). Entries for 0.2.42 and older are in [the 0.2.48 copy](https://github.com/nvndy27/ghost-bot/blob/v0.2.48/docs/PROGRESS.md).
 
+## Computer use, its interface (#335, section 7), 2026-12-29
+
+- `tests/computer-bar.test.ts`: where the bar stands and how it grows, what is drawn on a second screen at 150%, the times and the bot's status.
+- The bar's twelve states and two menus, the overlay with a pointer, a guide and a maximized app looked at in Chromium with a made-up task, dark and light.
+- Not run yet: the bar and the overlay on Windows, with a real app, a real model and more than one screen. The call card is still to be made.
+
 ## Computer use and calls, the parts under the interface (#335), 2026-12-29
 
 - Hosted Windows 2025 (`native/computer-helper/e2e/run.ts`, CI job Computer helper), with real windows: nine clicks, 0 px from the middle; Vietnamese and an emoji typed exactly; 20 pictures without the app on top, 191 ms in the middle; no click on a covered place, on Ghost Bot's window or on a place that changed; Esc twice stopped typing 20 of 20 times while the test process hung, with no key after the second Esc; a whole task through `DesktopSession`.

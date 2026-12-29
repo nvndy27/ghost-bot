@@ -60,8 +60,6 @@ export const DesktopHistorySchema = z.object({ sessions: z.array(z.object({
   steps: z.array(z.object({ app: z.string(), summary: z.string(), outcome, note: z.string().nullable(), at: z.string() })) })) })
 export type DesktopPast = z.infer<typeof DesktopHistorySchema>['sessions'][number]
 
-/** What the floating bar draws. */
-export const FloatingBotSchema = z.object({ id: z.string(), name: z.string(), avatar: z.unknown() })
 /** What the overlay draws: everything in its own window's coordinates. */
 export interface OverlayView {
   bot: { id: string; name: string; avatar: unknown }
@@ -86,6 +84,8 @@ export interface DesktopControlBridge {
   openBar(botId: string): Promise<void>
   /** Whether the short notes beside the bot's pointer are drawn. */
   showNotes(on: boolean): Promise<void>
+  /** Where the bot's own pointer is, as `window.screenX` counts. */
+  onPointer(listener: (at: { x: number; y: number } | null) => void): () => void
 }
 export interface FloatingBarBridge extends DesktopControlBridge {
   bots(): Promise<{ id: string; name: string; avatar: unknown; runtimeId: string; modelId: string }[]>
@@ -95,7 +95,5 @@ export interface FloatingBarBridge extends DesktopControlBridge {
   resize(height: number): void
   hide(): void
   openGhostBot(botId: string): void
-  /** Where the bot's own pointer is, as `window.screenX` counts. */
-  onPointer(listener: (at: { x: number; y: number } | null) => void): () => void
 }
 export interface OverlayBridge { onView(listener: (view: OverlayView | null) => void): () => void }

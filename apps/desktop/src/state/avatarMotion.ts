@@ -23,13 +23,18 @@ export function blinkDelay(key: string, now = Date.now()): number {
   return -((now / 1000 + own) % BLINK)
 }
 
-/** Which background a colour almost disappears on, by contrast under 1.6 to 1. */
-export function nearBackground(color: string): 'dark' | 'light' | undefined {
+/** Relative luminance of `#rrggbb`, from 0 to 1. */
+export function lightness(color: string): number | undefined {
   const hex = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(color)
   if (!hex) return undefined
   const [r, g, b] = hex.slice(1).map((part) => { const c = parseInt(part, 16) / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4 })
-  const light = 0.2126 * r! + 0.7152 * g! + 0.0722 * b!
-  return light < 0.035 ? 'dark' : light > 0.6 ? 'light' : undefined
+  return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!
+}
+
+/** Which background a colour almost disappears on, by contrast under 1.6 to 1. */
+export function nearBackground(color: string): 'dark' | 'light' | undefined {
+  const light = lightness(color)
+  return light === undefined ? undefined : light < 0.035 ? 'dark' : light > 0.6 ? 'light' : undefined
 }
 
 /** Where the eyes turn, each way from -1 to 1, and how wide they open. The eyes sit a little above the middle. */

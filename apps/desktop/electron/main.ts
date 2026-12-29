@@ -17,11 +17,12 @@ import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:pat
 import { createInterface } from 'node:readline'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeTheme, session, shell, net } from 'electron'
-import type { IpcMainInvokeEvent } from 'electron'
+import type { IpcMainEvent, IpcMainInvokeEvent } from 'electron'
 import { configureV02Profile } from './v02-profile.js'
 import { ANTIGRAVITY_CONNECT_MS, askAgainOnTimeout, DAEMON_TIMEOUT, encodeDaemonBody, RUN_REQUEST_MS, steerRequest } from './daemon-request.js'
 import { locateWindowsCli, windowsCliFolders, windowsHostEnv } from '@ghost-bot/shared-types/windows-tools'
 import { canSelfUpdate, pickUpdate, RELEASES_API, updaterPendingDir, type AvailableUpdate } from './update-check.js'
+import { ComputerBar } from './computer-bar.js'
 import { computeNextZoomLevel, resolveZoomShortcutAction } from './zoom.js'
 import { readAgentUsage } from './agent-usage.js'
 import { listAgentSessions } from './agent-sessions.js'
@@ -275,6 +276,7 @@ const distIndexUrl = pathToFileURL(distIndexPath).href
 
 let mainWindow: BrowserWindow | null = null
 let workspaceBrowser: WorkspaceBrowserController | null = null
+let computerBar: ComputerBar | null = null
 let daemonChild: ChildProcessWithoutNullStreams | null = null
 let runtimeDir = ''
 let daemonSocketPath = ''
@@ -339,8 +341,9 @@ function buildCspHeader(): string {
   ].join('; ')
 }
 
-function isAuthorizedSender(event: IpcMainInvokeEvent): boolean {
-  const win = mainWindow
+const isAuthorizedSender = (event: IpcMainInvokeEvent): boolean => isTrustedPage(event, mainWindow)
+
+function isTrustedPage(event: IpcMainInvokeEvent | IpcMainEvent, win: BrowserWindow | null): boolean {
   return isAuthorizedIpcContext(
     {
       senderMatchesWindow: Boolean(win && !win.isDestroyed() && event.sender === win.webContents),
@@ -412,6 +415,10 @@ async function startDaemon(profile: ReturnType<typeof configureV02Profile>): Pro
       GHOST_BOT_DAEMON_TOKEN: daemonToken,
       GHOST_BOT_DAEMON_SOCKET: daemonSocketPath,
       GHOST_BOT_RUNTIME_MODE: runtimeMode,
+      ...(windows ? {
+        GHOST_BOT_COMPUTER_HELPER: process.env.GHOST_BOT_COMPUTER_HELPER || (app.isPackaged ? join(process.resourcesPath, 'computer-helper', 'ghost-computer-helper.exe') : ''),
+        GHOST_BOT_COMPUTER_UNMEASURED: process.env.GHOST_BOT_COMPUTER_UNMEASURED,
+      } : {}),
       ...(secretStoreMode ? { GHOST_SECRET_STORE_MODE: secretStoreMode } : {}),
       ...(runtimeMode === 'codex'
         ? {
@@ -3214,6 +3221,20 @@ app.whenReady().then(async () => {
   }
   mainWindow = createMainWindow()
   workspaceBrowser = new WorkspaceBrowserController(mainWindow)
+  if (!fixtureRoot) {
+    computerBar = new ComputerBar({
+      query: queryDaemon, main: () => mainWindow, trusted: (event, win) => !quitting && isTrustedPage(event, win),
+      load: win => devOrigin ? win.loadURL(devOrigin) : win.loadFile(distIndexPath),
+      guard: win => {
+        win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+        win.webContents.on('will-navigate', event => event.preventDefault())
+      },
+      preloads: __dirname, placesFile: join(app.getPath('userData'), 'computer-bar.json'),
+    })
+    // Hidden windows would keep the app running.
+    mainWindow.on('closed', () => computerBar?.close())
+    void computerBar.begin().catch(() => { /* Computer use stays off */ })
+  }
   mainWindow.webContents.on('did-start-navigation', (event) => {
     if (event.isMainFrame && !event.isSameDocument) {
       projectNavigationEpoch++
@@ -3290,6 +3311,7 @@ let daemonQuit: Promise<void> | undefined
 let retiredDaemonOnQuit = false
 app.on('before-quit', (event) => {
   workspaceBrowser?.closeAll()
+  computerBar?.close()
   quitting = true
   if (quitWithFixture()) { event.preventDefault(); return }
   if (!retiredDaemonOnQuit && (daemonQuit || daemonChild || runtimeDir)) {
