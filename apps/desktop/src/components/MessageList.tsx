@@ -365,7 +365,7 @@ export function EmptyConversation({
       }}
     >
       <div style={{ display: 'flex', justifyContent: 'center', marginBottom: '12px' }}>
-        <BotAvatar config={bot.avatar} status={bot.avatarStatus} size={68} />
+        <BotAvatar config={bot.avatar} status={bot.avatarStatus} size={68} motion={{ id: bot.id, as: 'full' }} />
       </div>
       <h2 style={{ margin: '0 0 6px', fontSize: '18px' }}>{bot.name}</h2>
       <p className="gb-muted" style={{ margin: '0 0 16px', fontSize: '13.5px' }}>
@@ -470,7 +470,7 @@ export function MessageList({
     return () => observer.disconnect()
   }, [messages.length === 0])
   return (
-    <div className="gb-messages" role="log" aria-label={`${bot.name} conversation`} ref={box} onScroll={() => {
+    <div className="gb-messages" data-gaze-area={messages.length === 0 || undefined} role="log" aria-label={`${bot.name} conversation`} ref={box} onScroll={() => {
       const element = box.current!
       follow.current = followsEnd(element, lastTop.current, follow.current)
       lastTop.current = element.scrollTop
@@ -497,7 +497,8 @@ export function MessageList({
             return (
               <Fragment key={msg.id}>{heading}<ReplyContext.Provider value={{ id: msg.id, latest: index === shown.length - 1 }}><div className="gb-assistant-turn" data-search-message-id={msg.id} data-search-reply-index="">
                 <div className="gb-assistant-author">
-                  <BotAvatar config={bot.avatar} status={msg.streaming ? 'working' : 'idle'} size={24} />
+                  <BotAvatar config={bot.avatar} size={24} motion={msg.streaming ? { id: `reply:${msg.id}`, as: 'full' } : undefined}
+                    status={!msg.streaming ? 'idle' : awaitingApproval || msg.approval?.decision === 'pending' ? 'approval' : msg.text || msg.tools?.length ? 'working' : 'thinking'} />
                   <span>{bot.name}</span>
                   <small className="gb-muted">{msg.timestamp}</small>
                 </div>

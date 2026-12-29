@@ -370,7 +370,8 @@ export function TeamDiscussionView({
                     }}
                   >
                     <div className="gb-icon-inline" style={{ minWidth: 0, gap: 6, flex: '1 1 220px' }}>
-                      {bot && <BotAvatar config={bot.avatar} status={task.status === 'awaiting_approval' ? 'approval' : active ? 'working' : 'idle'} size={24} />}
+                      {bot && <BotAvatar config={bot.avatar} status={task.status === 'awaiting_approval' ? 'approval' : active ? 'working' : 'idle'} size={24}
+                        motion={active || task.status === 'awaiting_approval' ? { id: `task:${task.taskId}`, as: 'full' } : undefined} />}
                       <span style={{ fontWeight: 500, whiteSpace: 'nowrap' }}>{bot?.name ?? task.assignedBotId}</span>
                       <span className="gb-muted" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                         {task.objective}
@@ -468,7 +469,7 @@ export function TeamDiscussionView({
               const bot = bots.find((b) => b.id === entry.botId)
               return <div className="gb-assistant-turn" key={`${entry.botId}-${entry.round}`} style={entry.text ? undefined : { display: 'none' }}>
                 <div className="gb-assistant-author">
-                  {bot && <BotAvatar config={bot.avatar} status="working" size={24} />}
+                  {bot && <BotAvatar config={bot.avatar} status={entry.text ? 'working' : 'thinking'} size={24} motion={{ id: `reply:${entry.botId}-${entry.round}`, as: 'full' }} />}
                   <span>{bot?.name ?? entry.botId}</span>
                   {entry.round === 2 && <small className="gb-muted">Round 2</small>}
                 </div>

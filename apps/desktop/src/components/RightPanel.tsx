@@ -101,7 +101,7 @@ export function RightPanel({
   return (
     <PanelShell label="Preview and browser panel" testId="chat-context-panel" width={width} collapsed={collapsed} onToggle={onToggle} mode={mode}
       section={section} onSelect={next => { setGitFocus({}); setSection(next) }} terminals={terminals} terminal={terminal}
-      chat={{ name: bot?.name ?? 'Chat', mark: bot && <BotAvatar config={bot.avatar} status={bot.avatarStatus} size={20} /> }}>
+      chat={{ name: bot?.name ?? 'Chat', mark: bot && <BotAvatar config={bot.avatar} status={bot.avatarStatus} size={20} motion={{ id: bot.id, as: 'list' }} /> }}>
       {section === 'preview' && live && <ChatTerminal terminal={terminal} />}
       {section === 'preview' && !live && <>
         <div className="gb-panel-body">
