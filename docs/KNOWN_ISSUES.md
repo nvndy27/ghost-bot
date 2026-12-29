@@ -5,6 +5,7 @@
 - A sentence is played once it is made whole: the helper gives sentences, not pieces of one. Talking over the bot is quiet at once, but KorvaTTS makes the sentence it is at to the end first (up to 1.5 s), so a new answer may start that much later. At 1.4x and faster some words get lost.
 - What asks in Computer use goes by lists of words and commands. An unlisted command that does harm, or a button with a harmless name, runs unless the model marks it as risky. For everyday commands (`git`, `npm`, `dir`) its mark does not count, because GPT-6 Luna marks every command.
 - Not in calls yet: adding a file on the card (the chat's own box takes one), and holding Ctrl Alt G to call (Electron does not tell when a key is let go). A task on the screen keeps its model when another is chosen on the card. Calls made with a build before this do not fold.
+- A model can type a wrong letter and still say that it is done (GPT-6 Luna, one of six Notepad tasks on Windows). Ghost Bot does not compare the text with the task.
 - The Computer panel shows no small picture of the app.
 - A bot sees one picture after each step, not the screen as it moves. An app opens by its Start menu name only; one that is not there has to be opened by hand. An app or window that runs as administrator cannot be used.
 - What stands in an allowed window goes to the model as it is, file names in a terminal too.

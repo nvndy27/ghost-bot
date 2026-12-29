@@ -11,7 +11,8 @@ Evidence for recent work, newest first. It says what was checked at the time, no
 
 - Also from there: opening the Format menu of Notepad asked twice, and now menus open without a question (Format in Explorer still asks); a model that reached for a tool stopped the task at once, and now it is told so once in a new chat before the task waits.
 
-- Seen with bc76043 on Windows and fixed, not tried there again: Stop while a delete was asked about left the command at the prompt; Enter in Notepad asked in one run of six (GPT-6 Luna); `copy a b` ran unasked, and in PowerShell it writes over a file silently; a model that answered in its own words after Continue blocked the task, and now has its last try in a new chat.
+- Seen with bc76043 on Windows and fixed: Stop while a delete was asked about left the command at the prompt; Enter in Notepad asked in one run of six (GPT-6 Luna); `copy a b` ran unasked, and in PowerShell it writes over a file silently; a model that answered in its own words after Continue blocked the task, and now has its last try in a new chat.
+- b31a41d on the maintainer's Windows, GPT-6 Luna: Stop at a delete left an empty prompt 3 of 3, Deny too; Esc twice pressed nothing more; six Notepad tasks without a question about Enter; `copy` asked. One of them wrote "Bao" for "Ba" and called it done, one run stopped to ask something that was not recorded. Not tried by hand there: Stop with a moving mouse, a click in the terminal while the card is up.
 
 ## Three faults from the second run on Windows (#335), 2026-12-29
 
