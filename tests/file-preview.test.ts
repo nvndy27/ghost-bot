@@ -51,13 +51,21 @@ test('a large CSV is cut and other large files are refused', async t => {
   const csv = await readFilePreview(root, 'big.csv')
   assert.ok('bytes' in csv && csv.truncated && csv.bytes.length === 1024 * 1024)
   assert.match(await error(root, 'big.ipynb'), /over 10 MB/)
+  await mkdir(join(root, 'out')); await writeFile(join(root, 'out', 'big.png'), Buffer.alloc(10 * 1024 * 1024 + 1)); await writeFile(join(root, 'out', 'a.pdf'), 'secret words')
+  const large = await readFilePreview(root, 'out/big.png')
+  assert.ok('error' in large && large.why === 'large' && large.path === 'out/big.png', 'its place is told, so its folder can be shown')
+  // Of a document only the size is told, never what is in it.
+  assert.deepEqual(await readFilePreview(root, './out/a.pdf'), { bytes: new Uint8Array(0), size: 12, truncated: true, path: 'out/a.pdf' })
+  const gone = await readFilePreview(root, 'gone.md'), out = await readFilePreview(root, '../a.md')
+  assert.ok('error' in gone && gone.why === 'missing' && 'error' in out && out.why === 'outside' && out.path === undefined)
 })
 
 test('links: local paths, encoded names and web addresses', () => {
   assert.equal(linkedFile('file:///C:/a%20b/x.wav'), '/C:/a b/x.wav')
   assert.equal(linkedFile('<C:\\a b\\x.csv>'), 'C:\\a b\\x.csv')
   assert.equal(linkedFile('out/100%.csv'), 'out/100%.csv')
-  for (const url of ['https://x.test/a.csv', 'javascript:alert(1)//a.csv', 'mailto:a@b.csv', 'notes.md']) assert.equal(linkedFile(url), null, url)
+  for (const url of ['https://x.test/a.csv', 'javascript:alert(1)//a.csv', 'mailto:a@b.csv', 'notes.md:12', 'src/a.ts']) assert.equal(linkedFile(url), null, url)
+  assert.equal(linkedFile('notes.md'), 'notes.md'); assert.equal(previewKind('a.PDF'), 'document'); assert.equal(previewKind('a.jpeg'), 'image')
   assert.equal(previewKind('A.MP4'), 'video'); assert.equal(previewKind('a.html'), null); assert.equal(previewKind('constructor'), null); assert.equal(previewKind('a.constructor'), null)
 })
 

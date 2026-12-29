@@ -1,3 +1,9 @@
+## Results in the chat (#340)
+
+- PDF and Office files are not drawn in the app: their card shows the folder. Opening them in the default app, and drawing a PDF, need a change in `electron/main.ts`, left until #336 is merged.
+- Codex reports an edit without its file, so its replies have no `N files changed` card. The card has no line counts.
+- Open changes Chat to Split, as every open file does, so the file is not inside the right panel itself.
+
 ## Open an agent and send (#296)
 
 - Run goes on with a closed Codex only when Codex's own "codex resume" line is still in that terminal, and with a closed Claude only when the app recorded its conversation. Otherwise it opens a new one, and the card says so. After a restart the old terminal is not reopened, since its conversation moved.

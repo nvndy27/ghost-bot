@@ -1,3 +1,4 @@
+import { canView, FileView, hasSource } from '../components/FileView.tsx'
 import { highlightCodeLines, languageOf } from '../components/workspace/syntaxHighlight.tsx'
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
@@ -107,7 +108,7 @@ function FoundFiles({ list, projectId, query, openFile, changed, selectedFile }:
 
 const NO_CHANGES: ReadonlySet<string> = new Set()
 
-export function ProjectFilesPanel({ bridge, project, visible, reconnect, busy, explorerHost, explorerVisible, editorVisible, file, line, onOpenFile, onCloseFile, onDrafts, changed = NO_CHANGES }: {
+export function ProjectFilesPanel({ bridge, project, visible, reconnect, busy, explorerHost, explorerVisible, editorVisible, file, line, look, onOpenFile, onCloseFile, onDrafts, changed = NO_CHANGES }: {
   changed?: ReadonlySet<string>
   bridge: GhostBotBridge
   project?: ProjectEntry
@@ -120,6 +121,8 @@ export function ProjectFilesPanel({ bridge, project, visible, reconnect, busy, e
   file?: string
   /** Put the caret on this line once the file is shown; a new `seq` asks again. */
   line?: { line: number; seq: number }
+  /** Show the file as it is meant to be seen, not its source; a new `seq` asks again. */
+  look?: { path: string; seq: number } | undefined
   onOpenFile: (path: string) => void
   onCloseFile?: (path: string) => void
   onDrafts: (keys: ReadonlySet<string>) => void
@@ -146,17 +149,24 @@ export function ProjectFilesPanel({ bridge, project, visible, reconnect, busy, e
   const text = draft?.text ?? editorText(original?.content ?? '')
   const editable = Boolean(bridge.saveProjectFile && original && !original.readOnly)
   const saving = savingFile === fileKey
+  // A picture or a sound has nothing to edit. A text opens as its source, unless a chat asked to show it.
+  const [seen, setSeen] = useState<Record<string, boolean>>({})
+  useEffect(() => { if (look && projectId) setSeen(all => ({ ...all, [JSON.stringify([projectId, look.path])]: true })) }, [look, projectId])
+  useEffect(() => { if (line && projectId && file) setSeen(all => ({ ...all, [JSON.stringify([projectId, file])]: false })) }, [line, projectId, file])
+  const viewable = Boolean(file && canView(file) && bridge.previewProjectFile)
+  const source = Boolean(file && hasSource(file))
+  const viewing = viewable && (!source || Boolean(seen[fileKey]))
 
   useEffect(() => {
     const read = bridge.readProjectFile
-    if (!visible || !editorVisible || !canRead || !projectId || !file || !read) return
+    if (!visible || !editorVisible || !canRead || !projectId || !file || !read || (viewing && !source)) return
     const controller = new AbortController()
     const { signal } = controller
     void retryInspection(() => read({ projectId, relativePath: file }), signal)
       .then(value => { if (!signal.aborted) setDocument({ key: readKey, value }) })
       .catch((error: unknown) => { if (!signal.aborted) setDocument({ key: readKey, error: true, binary: /binary/i.test(String(error)) }) })
     return () => controller.abort()
-  }, [bridge, canRead, editorVisible, file, projectId, readKey, visible])
+  }, [bridge, canRead, editorVisible, file, projectId, readKey, visible, viewing, source])
 
   useEffect(() => {
     keyboardTarget.current = undefined
@@ -299,11 +309,14 @@ export function ProjectFilesPanel({ bridge, project, visible, reconnect, busy, e
             {file.includes('/') && <small className="wt-file-path">{file.slice(0, file.lastIndexOf('/') + 1)}</small>}<strong title={file}>{entryName(file)}</strong>
             {draft ? <small>Unsaved</small> : original && !editable ? <small>Read only</small> : null}
             <div className="wt-file-editor-actions">
-              <button className="wt-action" type="button" aria-pressed={wrap} onClick={() => setWrap(value => !value)}>Wrap</button>
+              {viewable && source && <div className="gb-file-look" role="group" aria-label="Show as">
+                <button type="button" aria-pressed={viewing} onClick={() => setSeen(all => ({ ...all, [fileKey]: true }))}>Preview</button>
+                <button type="button" aria-pressed={!viewing} onClick={() => setSeen(all => ({ ...all, [fileKey]: false }))}>Source</button></div>}
+              {!viewing && <button className="wt-action" type="button" aria-pressed={wrap} onClick={() => setWrap(value => !value)}>Wrap</button>}
               <button className="wt-icon" type="button" disabled={Boolean(draft) || saving} aria-label="Reload file" title="Reload file"
                 onClick={() => { setFileRevision(value => value + 1); setFeedback(undefined) }}><RefreshCw size={14} aria-hidden="true" /></button>
               {draft && <button className="wt-action" type="button" disabled={saving} onClick={() => setDiscardFile(fileKey)}>Discard changes</button>}
-              {editable && <button className="wt-action wt-action-primary" type="button" title="Save file (Ctrl+S)" disabled={!draft || Boolean(savingFile)} onClick={() => void saveFile()}>
+              {editable && (!viewing || draft) && <button className="wt-action wt-action-primary" type="button" title="Save file (Ctrl+S)" disabled={!draft || Boolean(savingFile)} onClick={() => void saveFile()}>
                 <Save size={14} aria-hidden="true" /> Save file
               </button>}
             </div>
@@ -313,7 +326,8 @@ export function ProjectFilesPanel({ bridge, project, visible, reconnect, busy, e
             <button className="wt-action wt-action-primary" type="button" onClick={() => setDiscardFile(undefined)}>Keep editing</button>
             <button className="wt-action" type="button" onClick={discard}>Discard draft</button>
           </div>}
-          {!original ? currentFile?.error ? <div className="wt-file-cannot" role="status">
+          {viewing && projectId ? <FileView key={fileKey} projectId={projectId} path={file} revision={fileRevision} text={draft?.text} />
+          : !original ? currentFile?.error ? <div className="wt-file-cannot" role="status">
               <FileQuestion size={16} aria-hidden="true" />
               <strong>{currentFile.binary ? `${file.split('/').at(-1)} is not a text file` : `${file.split('/').at(-1)} could not be opened`}</strong>
               <p>{currentFile.binary ? 'Ghost Bot can only show text here. Open it in the app you use for this kind of file.' : 'It may be too large, or no longer there.'}</p>

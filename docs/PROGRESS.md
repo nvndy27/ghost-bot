@@ -2,6 +2,12 @@
 
 Evidence for recent work, newest first. It says what was checked at the time, not how the app looks or should look now: that is [the design](DESIGN_SYSTEM.md). Entries for 0.2.42 and older are in [the 0.2.48 copy](https://github.com/nvndy27/ghost-bot/blob/v0.2.48/docs/PROGRESS.md).
 
+## Results in the chat (#340), 2026-12-29
+
+- `tests/chat-results-electron.test.ts` (the built app on Linux, with a saved conversation put in its place): file card, five files with one missing, picture, table saved as CSV, link rows, code, files changed, Open beside the chat, Preview and Source, dark and light. `tests/file-cards.test.ts` (5), three new tests in `tests/safe-markdown.test.ts`, more cases in `tests/file-preview.test.ts`.
+- The offline tests were run in a container without Bubblewrap, the native terminal and a key store. The files that failed there, and every other Electron test, were run on `main` too: the same tests fail on both.
+- Not run: Windows; a reply from a real Claude, Codex or Antigravity; sound and video in the built app; a group.
+
 ## Bot motion (#337), 2026-12-29
 
 - `tests/bot-motion-electron.test.ts` (3, the built app, with the run held in each state): the motion of every status in the list and over the chat, none replayed after changing chats, the tilt kept, Done back to Ready, ended replies still; the eyes in an empty chat and on the row pointed at, back after 3 s, none with reduced motion. `tests/bot-motion.test.ts` (4): twelve bots never blink together.

@@ -9,9 +9,13 @@ import type {
 import { AttachmentList } from './Attachments.tsx'
 import { BotAvatar } from './BotAvatar.tsx'
 import { ICON_SIZE, ICON_STROKE } from './IconButton.tsx'
+import { FileResults } from './LinkedFile.tsx'
+import { EditedFiles } from './ReplyResults.tsx'
 import { SafeMarkdown } from './SafeMarkdown.tsx'
 import { RememberCorrection } from './RememberCorrection.tsx'
 import { ReplyContext } from './TerminalPromptCard.tsx'
+import { previewKind } from '@ghost-bot/shared-types/file-preview'
+import { editedFiles } from '../state/fileCards.ts'
 import { followsEnd } from '../state/followEnd.ts'
 import { elapsed, errorText } from '../state/userText.ts'
 import { continueText, errorUnder, lineText, noAnswer, replyParts, shownSteps, stopWhy, withoutCancelled, type Ended } from '../state/stepGroups.ts'
@@ -239,21 +243,34 @@ export function StopCard({ steps, ended, error, runtimeId, createdAt, endedAt, o
   </section>
 }
 
+const fileName = (path: string) => path.split(/[\\/]/).at(-1)!
+
 /** A reply as it was written: its text, with each group of steps where the bot ran it. */
-export function ReplyParts({ text, steps, streaming, end, by, status, since, error }: { text: string; steps: ToolStep[]; streaming: boolean; end?: string; by?: 'you'; status?: string; since?: string; error?: string }) {
+/** `head`: the bot's face, on the line of the first steps, or alone over the text; `time` stands beside it then. */
+export function ReplyParts({ text, steps, streaming, end, by, status, since, error, head, time }: { head?: ReactNode; time?: string | undefined; text: string; steps: ToolStep[]; streaming: boolean; end?: string; by?: 'you'; status?: string; since?: string; error?: string }) {
   const parts = replyParts(by === 'you' ? withoutCancelled(text) : text, streaming ? steps : steps.map(step => step.status === 'running' ? { ...step, status: 'stopped' } : step))
   const last = parts.at(-1)
-  return <>
-    {parts.map((part, index) => 'steps' in part
-      ? <StepLine key={`s${index}`} steps={part.steps} live={streaming && part === last} end={part === last ? end : undefined} by={part === last ? by : undefined}
+  const waits = streaming && !(last && 'steps' in last && last.steps.some(step => step.status === 'running')) && (!last || 'steps' in last || Boolean(status))
+  const progress = waits && <RunProgress since={last && 'steps' in last ? last.steps.at(-1)?.endedAt ?? since : since} stopping={status === 'Stopping…'} sending={status === 'Sending…'}
+    reconnecting={status && status !== 'Stopping…' && status !== 'Sending…' ? status : undefined} waitingFor={undefined} />
+  const line = (part: { steps: ToolStep[] }, index: number) => <StepLine key={`s${index}`} steps={part.steps} live={streaming && part === last} end={part === last ? end : undefined} by={part === last ? by : undefined}
         status={streaming && part === last && part.steps.some(step => step.status === 'running') ? status : undefined} />
+  const first = parts[0]
+  const lead = head ? first && 'steps' in first ? line(first, 0) : !first && progress ? progress : null : null
+  const made = streaming ? [] : editedFiles(steps)
+  const code = made.some(path => !previewKind(path))
+  // A document it wrote and only named has no card yet; one it linked has.
+  const unlinked = code ? [] : made.filter(path => text.includes(fileName(path)) && !text.replace(/`/g, '').includes(fileName(path) + ')'))
+  return <>
+    {head && <div className="gb-assistant-author">{head}{lead ?? (time && <small className="gb-muted">{time}</small>)}</div>}
+    {parts.map((part, index) => 'steps' in part
+      ? lead && index === 0 ? null : line(part, index)
       : <ReplyText key={`t${index}`} text={part.text} streaming={streaming && part === last} />)}
     {!streaming && by === 'you' && !(last && 'steps' in last) && <div className="gb-step-line"><span className="gb-step-line-head">
       <Square size={ICON_SIZE.xs} strokeWidth={ICON_STROKE} aria-hidden="true" /><span className="gb-step-line-text">Stopped by you</span></span></div>}
+    {code ? <EditedFiles paths={made} /> : unlinked.length > 0 && <FileResults paths={unlinked} />}
     {/* No step runs and nothing new is written: say what it waits on. */}
-    {streaming && !(last && 'steps' in last && last.steps.some(step => step.status === 'running')) && (!last || 'steps' in last || status)
-      && <RunProgress since={last && 'steps' in last ? last.steps.at(-1)?.endedAt ?? since : since} stopping={status === 'Stopping…'} sending={status === 'Sending…'}
-        reconnecting={status && status !== 'Stopping…' && status !== 'Sending…' ? status : undefined} waitingFor={undefined} />}
+    {!(lead && !first) && progress}
     {/* A reply cut short by an error keeps saying why, under the text it did write. */}
     {error && <p className="gb-run-error" role="alert">Failed: {error}</p>}
   </>
@@ -495,14 +512,11 @@ export function MessageList({
               </div></Fragment>
             }
             return (
-              <Fragment key={msg.id}>{heading}<ReplyContext.Provider value={{ id: msg.id, latest: index === shown.length - 1 }}><div className="gb-assistant-turn" data-search-message-id={msg.id} data-search-reply-index="">
-                <div className="gb-assistant-author">
-                  <BotAvatar config={bot.avatar} size={24} motion={msg.streaming ? { id: `reply:${msg.id}`, as: 'full' } : undefined}
+              <Fragment key={msg.id}>{heading}<ReplyContext.Provider value={{ id: msg.id, latest: index === shown.length - 1 }}><div className="gb-assistant-turn" data-solo data-search-message-id={msg.id} data-search-reply-index="">
+                {/* One bot answers here and the bar over the chat names it, so its face is enough. */}
+                <ReplyParts time={msg.timestamp} head={<><BotAvatar config={bot.avatar} size={24} motion={msg.streaming ? { id: `reply:${msg.id}`, as: 'full' } : undefined}
                     status={!msg.streaming ? 'idle' : awaitingApproval || msg.approval?.decision === 'pending' ? 'approval' : msg.text || msg.tools?.length ? 'working' : 'thinking'} />
-                  <span>{bot.name}</span>
-                  <small className="gb-muted">{msg.timestamp}</small>
-                </div>
-                <ReplyParts text={msg.text} steps={msg.tools ?? []} streaming={Boolean(msg.streaming)} end={msg.endedAt} by={msg.ended === 'you' ? 'you' : undefined} since={msg.createdAt}
+                  <span className="wt-sr-only">{bot.name}</span></>} text={msg.text} steps={msg.tools ?? []} streaming={Boolean(msg.streaming)} end={msg.endedAt} by={msg.ended === 'you' ? 'you' : undefined} since={msg.createdAt}
                   error={errorUnder(msg, { last: index === shown.length - 1, bar: Boolean(footer) })}
                   status={!msg.streaming ? undefined : stopping ? 'Stopping…' : msg.sending ? 'Sending…' : awaitingApproval || msg.approval?.decision === 'pending' ? 'Waiting for approval'
                     : msg.reconnecting ?? (waitingFor ? `Waiting for ${waitingFor}. Antigravity answers one conversation at a time.` : undefined)} />
@@ -524,7 +538,7 @@ export function MessageList({
                   /^(?:(?:please )?use .+ instead of .+|không dùng .+, hãy dùng .+)$/iu.test(shown[index-1].text.trim()) &&
                   <RememberCorrection key={rememberSessionId+':'+msg.id} sessionId={rememberSessionId} replyId={msg.id} projectIdentity={bot.projectId?bot.projectId+":"+bot.workspacePath:""} />}
                 {!msg.streaming && msg.text.trim() && <div className="gb-message-actions" data-latest={index === shown.length - 1}>
-                  <CopyMessage text={msg.text.trim()} />{onSaveNote && <SaveNote text={msg.text.trim()} onSave={onSaveNote} />}
+                  <CopyMessage text={msg.text.trim()} />{onSaveNote && <SaveNote text={msg.text.trim()} onSave={onSaveNote} />}{(msg.tools?.length ?? 0) > 0 && <small>{msg.timestamp}</small>}
                 </div>}
               </div></ReplyContext.Provider></Fragment>
             )

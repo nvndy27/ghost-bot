@@ -1,10 +1,12 @@
 import { Fragment, useEffect, useState, type ReactNode } from 'react'
 import { linkedFile, previewKind } from '@ghost-bot/shared-types/file-preview'
-import { LinkedFile } from './LinkedFile.tsx'
+import { FileResults } from './LinkedFile.tsx'
+import { CopyButton, LinkCard, LinkRows, TableTools, type WebLink } from './ReplyResults.tsx'
 import { TerminalPromptCard } from './TerminalPromptCard.tsx'
 import { SendToTerminal } from './SendToTerminal.tsx'
 import { MathText } from './MathText.tsx'
 import { highlightCodeLines, languageOf } from './workspace/syntaxHighlight.tsx'
+import { cellWords, isLocal, shortUrl } from '../state/fileCards.ts'
 import { fileExists, onFileCheckChange, openFileRef, parseFileRef, type FileRef } from '../state/fileRef.ts'
 
 /** A file name in a reply opens only when the file is really in the project; anything else stays text. */
@@ -145,7 +147,7 @@ function renderInline(text: string, prefix: string): ReactNode[] {
       const url = /^https?:\/\/[^\s<>()[\]"'`*]+/.exec(text.slice(i))?.[0].replace(/[.,;:!?]+$/, '')
       if (url && isSafeHttpUrl(url)) {
         flushPlain(i)
-        nodes.push(<a key={`${prefix}-u-${tokenIdx++}`} href={url} target="_blank" rel="noreferrer noopener" className="gb-md-link">{url}</a>)
+        nodes.push(<a key={`${prefix}-u-${tokenIdx++}`} href={url} target="_blank" rel="noreferrer noopener" className="gb-md-link" title={shortUrl(url) === url ? undefined : url}>{shortUrl(url)}</a>)
         i += url.length
         plainStart = i
         continue
@@ -371,6 +373,31 @@ function wordsOf(block: Block): string {
 const filesIn = (block: Block) => [...wordsOf(block).matchAll(LINKS)].map(link => linkedFile(link[2]!.trim()))
   .filter(path => path !== null && previewKind(path)) as string[]
 
+/** The one web link a line is, or null when it says anything else. */
+function onlyLink(line: string): WebLink | null {
+  const text = line.trim()
+  const link = LINK_HERE.exec(text)
+  if (link?.[0].length === text.length) return isSafeHttpUrl(link[2]!.trim()) ? { url: link[2]!.trim(), label: cellWords(link[1]!) } : null
+  return /^<?https?:\/\/[^\s<>()[\]"'`*]+>?$/.test(text) && isSafeHttpUrl(text.replace(/^<|>$/g, '')) ? { url: text.replace(/^<|>$/g, ''), label: text.replace(/^<|>$/g, '') } : null
+}
+const linesOf = (block: Block): string[] | null => block.kind === 'paragraph' ? block.lines
+  : block.kind === 'list' && block.items.every(item => item.length === 1 && item[0]!.kind === 'paragraph' && item[0]!.lines.length === 1)
+    ? block.items.map(item => (item[0] as { lines: string[] }).lines[0]!) : null
+/** The words are nothing but links to files the reply shows under them, so the cards can stand for them. */
+const onlyFiles = (block: Block) => linesOf(block)?.every(line => {
+  const link = LINK_HERE.exec(line.trim())
+  const file = link?.[0].length === line.trim().length ? linkedFile(link[2]!.trim()) : null
+  return Boolean(file && previewKind(file))
+}) ?? false
+/** Pages running on this computer that a paragraph names: something made to be opened. */
+const localPages = (block: Block): WebLink[] => {
+  if (block.kind !== 'paragraph') return []
+  const words = wordsOf(block)
+  const named = [...words.matchAll(LINKS)].map(link => ({ url: link[2]!.trim(), label: cellWords(link[1]!) }))
+  const bare = [...words.replace(LINKS, '').matchAll(/https?:\/\/[^\s<>()"'`*]+/g)].map(match => match[0].replace(/[.,;:!?]+$/, '')).map(url => ({ url, label: url }))
+  return [...named, ...bare].filter(link => isSafeHttpUrl(link.url) && isLocal(link.url))
+}
+
 /**
  * Pure React Markdown renderer (no raw HTML injection).
  */
@@ -410,15 +437,12 @@ function renderBlocks(blocks: Block[], streaming: boolean, cursorNode: ReactNode
             if (!streaming && !nested && block.lang === 'ghost-prompt') return <TerminalPromptCard key={`b-${idx}`} block={block.text} index={idx} />
             if (streaming && !nested && block.lang === 'ghost-prompt') return <p key={`b-${idx}`} className="gb-muted">Writing a terminal prompt…</p>
             if (streaming) return pre
-            return <div key={`b-${idx}`} className="gb-md-codeblock">{pre}
-              <button type="button" className="gb-md-copy" onClick={event => {
-                const button = event.currentTarget
-                void navigator.clipboard.writeText(block.text).then(() => {
-                  button.textContent = 'Copied'
-                  setTimeout(() => { button.textContent = 'Copy' }, 2000)
-                })
-              }}>Copy</button>
-              {/^(?:bash|sh|shell|zsh|fish|console)$/i.test(block.lang) && <SendToTerminal command={block.text} />}
+            const command = /^(?:bash|sh|shell|zsh|fish|console)$/i.test(block.lang)
+            return <div key={`b-${idx}`} className="gb-md-codeblock">
+              <div className="gb-md-bar"><span>{command ? 'Command' : block.lang || 'Text'}</span>
+                {command && <SendToTerminal command={block.text} />}
+                <CopyButton text={block.text} /></div>
+              {pre}
             </div>
           }
           case 'hr':
@@ -444,8 +468,8 @@ function renderBlocks(blocks: Block[], streaming: boolean, cursorNode: ReactNode
             )
           case 'math':
             return <p key={`b-${idx}`} className="gb-md-p"><MathText tex={block.tex} source={block.source} display />{suffix}</p>
-          case 'table':
-            return (
+          case 'table': {
+            const table = (
               <div key={`b-${idx}`} className="gb-md-table" role="region" aria-label="Table" tabIndex={0}>
                 <table>
                   <thead><tr>{block.head.map((cell, column) => <th key={column} scope="col" style={{ textAlign: block.align[column] }}>{renderInline(cell, `th-${idx}-${column}`)}</th>)}</tr></thead>
@@ -455,6 +479,9 @@ function renderBlocks(blocks: Block[], streaming: boolean, cursorNode: ReactNode
                 {suffix}
               </div>
             )
+            if (streaming || nested) return table
+            return <div key={`b-${idx}`} className="gb-md-tablecard"><TableTools rows={[block.head, ...block.rows].map(row => row.map(cellWords))} />{table}</div>
+          }
           case 'list': {
             const items = block.items.map((item, itemIdx) => {
               const cursor = isLast && itemIdx === block.items.length - 1 ? cursorNode : null
@@ -481,8 +508,22 @@ function renderBlocks(blocks: Block[], streaming: boolean, cursorNode: ReactNode
         }
   }
   return <>{blocks.map((block, idx) => {
-    // Under the text, once each, and not while the address may be half written.
-    const files = streaming || nested ? [] : filesIn(block).filter(path => !shown.has(path) && shown.add(path))
-    return files.length ? <Fragment key={`b-${idx}`}>{draw(block, idx)}{files.map(path => <LinkedFile key={path} path={path} />)}</Fragment> : draw(block, idx)
+    // Results come under the text that names them, once each, and not while an address may be half written.
+    if (streaming || nested) return draw(block, idx)
+    const lines = linesOf(block)
+    const links = lines?.map(onlyLink)
+    if (links?.length && links.every(link => link !== null)) {
+      const fresh = links.filter(link => !shown.has(link.url) && shown.add(link.url))
+      if (fresh.length === 1) return <LinkCard key={`b-${idx}`} link={fresh[0]!} />
+      return fresh.length ? <LinkRows key={`b-${idx}`} links={fresh} /> : null
+    }
+    const files = filesIn(block).filter(path => !shown.has(path) && shown.add(path))
+    const pages = localPages(block).filter(link => !shown.has(link.url) && shown.add(link.url))
+    if (!files.length && !pages.length) return draw(block, idx)
+    const words = draw(block, idx)
+    const alone = files.length > 0 && onlyFiles(block)
+    return <Fragment key={`b-${idx}`}>{!alone && words}
+      {files.length > 0 && <FileResults paths={files} alone={alone ? words : undefined} />}
+      {pages.map(link => <LinkCard key={link.url} link={link} />)}</Fragment>
   })}</>
 }

@@ -52,7 +52,7 @@ test('nested lists stay inside their item', () => {
   const list = '<ul class="gb-md-list">'
   assert.equal(html('- a\n  - b\n    - c\n- d'), `${list}<li>a${list}<li>b${list}<li>c</li></ul></li></ul></li><li>d</li></ul>`)
   assert.match(html('1. a\n   * b\n\n   * c\n2. d'), /<li>a<ul[^>]*><li>b<\/li><li>c<\/li><\/ul><\/li><li>d<\/li><\/ol>/)
-  assert.match(html('1. a\n\n   ```js\n   x\n   ```\n2. b'), /<li>a<div class="gb-md-codeblock"><pre[^>]*><code>x<\/code><\/pre><button[^>]*>Copy<\/button><\/div><\/li><li>b/)
+  assert.match(html('1. a\n\n   ```js\n   x\n   ```\n2. b'), /<li>a<div class="gb-md-codeblock"><div class="gb-md-bar"><span>js<\/span><button.*Copy<\/button><\/div><pre[^>]*><code>x<\/code><\/pre><\/div><\/li><li>b/)
   assert.match(html('-\ta\n\t- b'), /<li>a<ul/)
   assert.ok(html('- '.repeat(5000) + 'x').length > 0)
 })
@@ -96,4 +96,28 @@ test('file links show their name on Windows too, open in Files, and links with b
   assert.match(html('[x](notes.md)'), /title="Open notes\.md in Files">\s*x/)
   assert.match(html('see `src/a.ts:12`'), /title="Open src\/a\.ts at line 12 in Files"><code/)
   assert.doesNotMatch(html('[x](javascript:alert(1)//a.csv)'), /<a |gb-md-file/)
+})
+
+test('a paragraph that is only a link is a card, a list of links is rows, and an unsafe address is neither', () => {
+  assert.match(html('[Checkout](https://example.com/pay)'), /^<div class="gb-link-card">.*<strong>Checkout<\/strong>.*href="https:\/\/example.com\/pay"[^>]*>Open<\/a><\/div>$/)
+  assert.match(html('It runs at http://localhost:5173/pay now.'), /^<p.*<\/p>.*gb-link-card.*<strong>localhost:5173<\/strong>/)
+  assert.doesNotMatch(html('Read https://example.com/a first.'), /gb-link-card/)
+  const rows = html('- [WebKit](https://webkit.org/a)\n- https://developer.mozilla.org/b')
+  assert.equal(rows.match(/class="gb-result-row"/g)?.length, 2)
+  assert.doesNotMatch(html('- [a](https://a.test)\n- [b](https://b.test) says so'), /gb-result-row/)
+  assert.doesNotMatch(html('[x](javascript:alert(1))'), /<a |gb-link-card/)
+  assert.doesNotMatch(html('[Checkout](https://example.com/pay)', true), /gb-link-card/, 'not while it is written')
+})
+
+test('a long address is shown short and opens whole', () => {
+  const url = 'https://example.com/checkout/orders?preview=1&theme=dark&session=0123456789abcdef'
+  const out = html(`Open ${url} now`)
+  assert.ok(out.includes(`href="${url.replaceAll('&', '&amp;')}"`))
+  assert.match(out, />example\.com\/checkout\/orders…<\/a>/)
+})
+
+test('a table says its rows and has Copy and Save CSV once it is whole', () => {
+  const table = '| a | b |\n|---|---|\n| 1 | 2 |'
+  assert.match(html(table), /<span>1 row<\/span>.*Copy<\/button>.*Save CSV<\/button>.*<table>/)
+  assert.doesNotMatch(html(table, true), /Save CSV/)
 })

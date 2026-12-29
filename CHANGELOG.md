@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- A file a bot gives you is a card with a small page of the file itself. Open shows it beside the chat as it is meant to be seen: Markdown, tables, notebooks, pictures, sound and video. Several files stand side by side.
+
+- Pictures from the project show in the chat. They used to be a link.
+
+- A page running on your computer gets a card with Open, a list of links becomes rows, and long addresses are shown short.
+
+- Copy is always visible on code and tables, and a table can be saved as CSV.
+
+- A reply that edited code lists the files, with Review changes (Claude and Antigravity).
+
+- Your messages are neutral grey, chat text is one step larger, and a chat with one bot no longer repeats its name over every reply.
+
 - A bot moves only when it has something to say. Ready stands still and blinks; Thinking looks up; Working reads along a line; Needs you hops once and keeps its eyes wide; Done smiles for a moment; Problem sinks. All bots used to float the whole time.
 
 - The list shows Working once a bot writes or uses a tool, and Problem when its reply failed. It used to say Thinking for the first and Ready for the second.

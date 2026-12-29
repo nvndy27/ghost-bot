@@ -1,5 +1,5 @@
 /** A file named in a reply: `src/a.ts`, `src/a.ts:12`, `src/a.ts:12:3`, `src/a.ts#L12`, `./data.csv`, `C:\x\y.ts`, `file:///x/y.ts`. */
-export interface FileRef { path: string; line?: number }
+export interface FileRef { path: string; line?: number; /** Show it as it is meant to be seen, not its source. */ look?: boolean }
 
 const REF = /^(?:file:\/\/(?:localhost)?)?((?:[a-z]:[\\/]|[\\/]|\.{1,2}[\\/])?(?:[\w .@()+-]+[\\/])*[\w@()+-][\w .@()+-]*\.[a-z0-9]{1,10})(?::(\d{1,7})(?::\d{1,5})?|#L(\d{1,7})(?:-L?\d{1,7})?)?$/i
 
