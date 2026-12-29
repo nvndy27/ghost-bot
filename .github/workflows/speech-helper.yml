@@ -44,15 +44,16 @@ jobs:
         shell: pwsh
         timeout-minutes: 5
         run: node native/speech-helper/e2e/run.ts native/speech-helper/target/release/ghost-speech-helper.exe "$env:RUNNER_TEMP/models"
-  # How the voices sound and how fast they are on an ordinary processor. Only when asked, or when the voices change.
+  # How the voices sound and how fast they are on an ordinary processor. Only when asked: it takes twenty minutes.
   voices:
     runs-on: windows-2025
     timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
-        # kokoro-full is the same model with its whole numbers, to compare.
-        engine: [korva, kokoro, kokoro-full]
+        engine: [korva, kokoro]
+        part: [short, long]
+        exclude: [{ engine: kokoro }]
     env:
       SHERPA_ONNX_ARCHIVE_DIR: ${{ github.workspace }}\native\speech-helper\target\library
     steps:
@@ -81,17 +82,13 @@ jobs:
           sha256sum korva/*
           r=https://github.com/k2-fsa/sherpa-onnx/releases/download
           for a in tts-models/kokoro-int8-multi-lang-v1_0 asr-models/sherpa-onnx-whisper-turbo; do curl -sSfL -o a.tar.bz2 $r/$a.tar.bz2; "$GITHUB_WORKSPACE/native/speech-helper/target/release/ghost-speech-helper.exe" --unpack a.tar.bz2 --to "$( [[ $a == tts* ]] && echo kokoro || echo whisper-turbo )"; done
-          if [[ "${{ matrix.engine }}" == kokoro-full ]]; then
-            mkdir full; curl -sSfL $r/tts-models/kokoro-multi-lang-v1_0.tar.bz2 | tar xj -C full --strip-components 1
-            mv full/model.onnx kokoro/model.int8.onnx
-          fi
           curl -sSfL -o vad.onnx $r/asr-models/silero_vad.onnx
       - name: Measure
         shell: pwsh
-        run: node native/speech-helper/e2e/voices.ts native/speech-helper/target/release/ghost-speech-helper.exe "$env:RUNNER_TEMP/models" "$env:RUNNER_TEMP/sounds" ("${{ matrix.engine }}" -replace "-full") 8,12
+        run: node native/speech-helper/e2e/voices.ts native/speech-helper/target/release/ghost-speech-helper.exe "$env:RUNNER_TEMP/models" "$env:RUNNER_TEMP/sounds" ${{ matrix.engine }} ${{ matrix.part }}
       - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: voices-${{ matrix.engine }}
+          name: voices-${{ matrix.engine }}-${{ matrix.part }}
           path: ${{ runner.temp }}/sounds
           retention-days: 7

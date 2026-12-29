@@ -1,4 +1,4 @@
-// Measures the voices: node native/speech-helper/e2e/voices.ts <helper> <models folder> <folder for the sounds> [korva|kokoro] [steps,...]
+// Measures the voices: node native/speech-helper/e2e/voices.ts <helper> <models folder> <folder for the sounds> [korva|kokoro] [short|long|all] [steps,...]
 // Each sentence is said several times and written down again by Whisper, so a lost word shows. Whisper makes mistakes of its own: compare the numbers with each other.
 import { spawn } from 'node:child_process'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { createInterface } from 'node:readline'
 import { VOICES } from '../../../packages/shared-types/speech.ts'
 
-const [helper, models, folder, only = '', stepList = ''] = process.argv.slice(2) as [string, string, string, string?, string?]
+const [helper, models, folder, only = '', part = 'all', stepList = ''] = process.argv.slice(2) as [string, string, string, string?, string?, string?]
 mkdirSync(folder, { recursive: true })
 type Line = { event?: string; id?: number; text?: string; pcm?: string | null; rate?: number; ms?: number; message?: string }
 
@@ -97,8 +97,8 @@ for (const engine of ['korva', 'kokoro'] as const) {
       all.set(sound, 8000)
       for (let at = 0; at < all.length; at += 1600) ear.send({ op: 'audio', pcm: Buffer.from(all.slice(at, at + 1600).buffer).toString('base64') })
       await ear.next(line => line.event === 'final', 60_000).then(line => { if (line) text.push(line.text!) })
-      // A pause inside the sentence gives a second one.
-      for (let more; (more = await ear.next(line => line.event === 'final', 1500));) text.push(more.text!)
+      // A pause inside the sentence gives a second one, which Whisper may still be working on.
+      for (let more; (more = await ear.next(line => line.event === 'final', 4000));) text.push(more.text!)
     }
     return text.join(' ')
   }
@@ -137,9 +137,9 @@ for (const engine of ['korva', 'kokoro'] as const) {
   const { short, long } = TEXTS[engine]
   const main = voices[0]!
   for (const steps of stepList ? stepList.split(',') : []) if (engine === 'korva') await trial(main, 1.2, short, 5, `${main.id}-steps${steps}`, steps)
-  for (const speed of [1, 1.2, 1.4]) await trial(main, speed, short, 8, `${main.id}-${speed}x`)
-  for (const speed of [1, 1.2, 1.4]) await trial(main, speed, long, 2, `${main.id}-long-${speed}x`)
-  for (const voice of voices.slice(1)) await trial(voice, 1.2, short, 3, `${voice.id}-1.2x`)
+  if (part !== 'long') for (const speed of [1, 1.2, 1.4]) await trial(main, speed, short, 8, `${main.id}-${speed}x`)
+  if (part !== 'short') for (const speed of [1, 1.2, 1.4]) await trial(main, speed, long, 2, `${main.id}-long-${speed}x`)
+  if (part !== 'long') for (const voice of voices.slice(1)) await trial(voice, 1.2, short, 3, `${voice.id}-1.2x`)
   ear.child.kill()
 }
 
