@@ -16,6 +16,9 @@ export const MEASURED: Measured[] = [
   { provider: 'claude', modelId: 'claude-sonnet-5-6', coords: 'pixel', level: 'act' },
   // 2026-12-29: 100 of 100, 20 of 20.
   { provider: 'antigravity', modelId: 'gemini-helium', coords: 'pixel', level: 'act' },
+  // 2026-12-29: 98 of 100 and 99 of 100, both 20 of 20.
+  { provider: 'codex', modelId: 'gpt-6.1-terra', coords: 'pixel', level: 'act' },
+  { provider: 'codex', modelId: 'gpt-6-luna', coords: 'pixel', level: 'act' },
 ]
 
 const PROVIDERS: Record<string, Provider> = { 'claude-plan': 'claude', codex: 'codex', 'antigravity-acp': 'antigravity' }

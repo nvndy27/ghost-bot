@@ -18,7 +18,7 @@ Evidence for recent work, newest first. It says what was checked at the time, no
 - `tests/computer-bar-electron.test.ts`: every button of the bar in each state sends exactly what it says, nothing is allowed in the first 0.6 s or by Enter, and the drawing over an app stays on the screen. Run in Chromium here; in Electron by CI.
 - The bar's twelve states and two menus, the overlay with a pointer, a guide and a maximized app looked at in Chromium with a made-up task, dark and light.
 - On the maintainer's Windows 11 (Unikey on; screens at 100% and 150%) with the helper alone and a classic Notepad: capture 72 to 148 ms, a 43-character Vietnamese sentence typed exactly, four chosen letters hit, a drag of 80 x 40 px, all on both screens.
-- The click benchmark there, 120 questions in pixels at low effort: Claude Sonnet 5.6 98 of 100 and 20 of 20 "not there", 1.2 s in the middle; Gemini Helium 100 and 20, 3.8 s. Codex Luna 12 of 12 in the short run, 1.5 s.
+- The click benchmark there, 120 questions in pixels at low effort: Claude Sonnet 5.6 98 of 100 and 20 of 20 "not there", 1.2 s in the middle; Gemini Helium 100 and 20, 3.8 s. GPT-6.1 Terra 98 and 20, 1.8 s; GPT-6 Luna 99 and 20, 1.7 s. Every miss was "not there", never a wrong place.
 - The call card is still to be made.
 
 ## Computer use and calls, the parts under the interface (#335), 2026-12-29

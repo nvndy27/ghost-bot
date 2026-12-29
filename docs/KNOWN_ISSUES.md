@@ -1,11 +1,11 @@
 ## Computer use and calls (#335)
 
-- Only Claude Sonnet 5.6 and Gemini Helium passed the measurement and can be used. To try another model: start Ghost Bot with `GHOST_BOT_COMPUTER_UNMEASURED=1`; `GHOST_BOT_COMPUTER_HELPER` names another helper.
+- Only Claude Sonnet 5.6, GPT-6.1 Terra, GPT-6 Luna and Gemini Helium passed the measurement and can be used. To try another model: start Ghost Bot with `GHOST_BOT_COMPUTER_UNMEASURED=1`; `GHOST_BOT_COMPUTER_HELPER` names another helper.
 - The bar has no phone button and Ctrl Alt G cannot be held for a call: the call has no interface yet. The panel shows no small picture of the app.
 - A bot sees one picture after each step, not the screen as it moves. An app opens by its Start menu name only; one that is not there has to be opened by hand. An app or window that runs as administrator cannot be used.
 - What stands in an allowed window goes to the model as it is, file names in a terminal too.
 - A bank's page in a browser is not known as one: what protects there are the words on its buttons and the rule for card numbers and passwords.
-- The measurement uses drawn pictures, which are easier than real apps. Codex Luna answered 12 of 12 in the short run only; GPT-6.1 Terra was not measured.
+- The measurement uses drawn pictures, which are easier than real apps.
 - Tried on one Windows 11 computer and a hosted one, with no other antivirus than Defender.
 - A program is known by its path, not its signature.
 - The call has no engine that listens or speaks yet.
