@@ -91,4 +91,6 @@ Update: an installed build reads the public GitHub releases list of `nvndy27/gho
 - A step is written down before it runs. One that may or may not have run is never repeated.
 - Never stored: pictures, sound, and text a bot typed. Stored: the task's words, step summaries with control names, app names and program paths; the last 100 tasks. Deleting the bot deletes them.
 - Speech models come only from the addresses in `electron/speech-models.ts` (GitHub releases of sherpa-onnx), each checked against the SHA-256 there before it is unpacked; the helper takes only model files out, by name, into one folder.
-- In a call a spoken "yes" is never an approval: the call's link to the task has no such method.
+- A call: only the window of the call may open the microphone, after the person pressed Call; every other window and page is refused. The sound goes through a pipe to `ghost-speech-helper` on this computer and is never written to a file or sent. The words go to the bot's provider and into the chat like typed ones.
+- In a call a spoken "yes" is never an approval: the call's link to the task has no such method. A bot that works in Ghost Bot's own window cannot start a call (`person-only.ts`).
+- A bot in a call may hand one task to Computer use by a line of its answer (`On this computer:`), only if its model may use the computer. It starts with the same permissions and the same questions as from the bar.

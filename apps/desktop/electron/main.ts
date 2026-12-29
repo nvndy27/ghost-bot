@@ -24,6 +24,7 @@ import { locateWindowsCli, windowsCliFolders, windowsHostEnv } from '@ghost-bot/
 import { canSelfUpdate, pickUpdate, RELEASES_API, updaterPendingDir, type AvailableUpdate } from './update-check.js'
 import { ComputerBar } from './computer-bar.js'
 import { Speech } from './speech.js'
+import { Calls } from './call.js'
 import { keepForPerson } from './person-only.js'
 import { computeNextZoomLevel, resolveZoomShortcutAction } from './zoom.js'
 import { readAgentUsage } from './agent-usage.js'
@@ -280,6 +281,7 @@ let mainWindow: BrowserWindow | null = null
 let workspaceBrowser: WorkspaceBrowserController | null = null
 let computerBar: ComputerBar | null = null
 let speech: Speech | null = null
+let calls: Calls | null = null
 let daemonChild: ChildProcessWithoutNullStreams | null = null
 let runtimeDir = ''
 let daemonSocketPath = ''
@@ -3226,18 +3228,22 @@ app.whenReady().then(async () => {
   mainWindow = createMainWindow()
   workspaceBrowser = new WorkspaceBrowserController(mainWindow)
   if (!fixtureRoot) {
-    computerBar = new ComputerBar({
-      query: queryDaemon, main: () => mainWindow, trusted: (event, win) => !quitting && isTrustedPage(event, win),
-      load: win => devOrigin ? win.loadURL(devOrigin) : win.loadFile(distIndexPath),
-      guard: win => {
+    const windows = {
+      query: queryDaemon, main: () => mainWindow, trusted: (event: IpcMainInvokeEvent | IpcMainEvent, win: BrowserWindow | null) => !quitting && isTrustedPage(event, win),
+      load: (win: BrowserWindow) => devOrigin ? win.loadURL(devOrigin) : win.loadFile(distIndexPath),
+      guard: (win: BrowserWindow) => {
         win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
         win.webContents.on('will-navigate', event => event.preventDefault())
       },
-      preloads: __dirname, placesFile: join(app.getPath('userData'), 'computer-bar.json'),
-    })
+      preloads: __dirname,
+    }
+    computerBar = new ComputerBar({ ...windows, placesFile: join(app.getPath('userData'), 'computer-bar.json'),
+      call: () => calls?.now ?? { window: null, botId: null }, showCall: () => calls?.reveal() ?? false })
     // Hidden windows would keep the app running.
-    mainWindow.on('closed', () => computerBar?.close())
-    speech = new Speech({ main: () => mainWindow, trusted: event => !quitting && isAuthorizedSender(event) })
+    mainWindow.on('closed', () => { calls?.close(); computerBar?.close() })
+    const card = () => calls?.now.window ?? null
+    speech = new Speech({ windows: () => [mainWindow, card()], trusted: event => !quitting && (isAuthorizedSender(event) || isTrustedPage(event, card())) })
+    calls = new Calls({ ...windows, speech, computer: () => computerBar })
     void computerBar.begin().catch(() => { /* Computer use stays off */ })
   }
   mainWindow.webContents.on('did-start-navigation', (event) => {
@@ -3316,6 +3322,7 @@ let daemonQuit: Promise<void> | undefined
 let retiredDaemonOnQuit = false
 app.on('before-quit', (event) => {
   workspaceBrowser?.closeAll()
+  calls?.close()
   computerBar?.close()
   speech?.close()
   quitting = true

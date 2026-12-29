@@ -7,7 +7,7 @@ const CHANNELS = [
   /:(?:auth|config):set$/, /:credential:(?:set|delete)$/,
   /^ghost:mcp:servers:(?:register|update|delete|set-enabled|connect|approve-trust|revoke-trust|secrets:set|secrets:delete)$/,
   /^ghost:skills:(?:approve-trust|revoke-trust|set-enabled)$/,
-  /^ghost:project-registry:authorize-shell$/, /^ghost:workspace:authorize-write$/, /^ghost:desktop-control:(?:start|revoke)$/,
+  /^ghost:project-registry:authorize-shell$/, /^ghost:workspace:authorize-write$/, /^ghost:desktop-control:(?:start|revoke)$/, /^ghost:call:start$/,
 ]
 const has = (value: unknown, key: string): value is Record<string, unknown> => typeof value === 'object' && value !== null && key in value
 

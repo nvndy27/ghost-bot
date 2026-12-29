@@ -68,6 +68,8 @@ export type ChatMessage =
       role: 'user'
       /** Added while the reply before it was being written. */
       steered?: boolean
+      /** Said in a call. */
+      spoken?: boolean
       text: string
       files?: { name: string; size: number; thumbnail?: string }[]
       timestamp: string

@@ -2,12 +2,13 @@ import { contextBridge, ipcRenderer } from 'electron'
 import type { GhostBotBridge } from '@ghost-bot/shared-types/ipc'
 import type { SpeechView } from '@ghost-bot/shared-types/speech'
 
-const CONTROL = 'ghost:desktop-control:'
-const onControl = <T,>(name: string, listener: (value: T) => void) => {
+const CONTROL = 'ghost:desktop-control:', CALL = 'ghost:call:'
+const on = <T,>(channel: string, listener: (value: T) => void) => {
   const receive = (_event: Electron.IpcRendererEvent, value: T) => listener(value)
-  ipcRenderer.on(CONTROL + name, receive)
-  return () => { ipcRenderer.removeListener(CONTROL + name, receive) }
+  ipcRenderer.on(channel, receive)
+  return () => { ipcRenderer.removeListener(channel, receive) }
 }
+const onControl = <T,>(name: string, listener: (value: T) => void) => on(CONTROL + name, listener)
 const bridge: GhostBotBridge = {
   speech: {
     onView: listener => {
@@ -19,6 +20,15 @@ const bridge: GhostBotBridge = {
     choose: choice => ipcRenderer.invoke('ghost:speech:choose', choice),
     cancel: pack => ipcRenderer.invoke('ghost:speech:cancel', pack),
     remove: pack => ipcRenderer.invoke('ghost:speech:remove', pack),
+  },
+  call: {
+    available: () => ipcRenderer.invoke(CALL + 'available'),
+    start: botId => ipcRenderer.invoke(CALL + 'start', botId),
+    order: order => ipcRenderer.invoke(CALL + 'order', order),
+    onShown: listener => { void ipcRenderer.invoke(CALL + 'state').then(listener, () => {}); return on(CALL + 'shown', listener) },
+    onSaid: listener => on(CALL + 'said', listener),
+    onShowBot: listener => on(CALL + 'show-bot', listener),
+    inChat: value => ipcRenderer.send(CALL + 'in-chat', value),
   },
   desktopControl: {
     status: () => ipcRenderer.invoke(CONTROL + 'status'),

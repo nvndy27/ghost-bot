@@ -74,6 +74,8 @@ export class SpeechModels {
     return { available: this.options.available, choice: { ...this.choice }, packs: { voices: pack('voices'), light: pack('light'), accurate: pack('accurate') } }
   }
 
+  get folder(): string { return this.options.folder }
+
   /** The choice, once everything for it is here. */
   ready(): { voice: NonNullable<SpeechChoice['voice']>; hearing: 'light' | 'accurate' } | null {
     const { voice, hearing } = this.choice

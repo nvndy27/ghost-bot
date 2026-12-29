@@ -103,9 +103,11 @@ export class CallSession {
   /** Says something that is not an answer, such as a card that came up. */
   announce(text: string): void {
     if (this.over || !text.trim()) return
-    this.queue.push(...cut(text))
-    void this.speakNext()
+    this.enqueue(cut(text))
   }
+
+  /** Written instead of said; it works muted and without a microphone. */
+  type(text: string): void { this.take(text) }
 
   hangUp(): void { this.end('hung-up') }
 
@@ -130,8 +132,10 @@ export class CallSession {
     this.settle()
   }
 
-  private onFinal(said: string): void {
-    if (this.over || this.state.muted) return
+  private onFinal(said: string): void { if (!this.state.muted) this.take(said) }
+
+  private take(said: string): void {
+    if (this.over) return
     const text = said.trim()
     if (!/[\p{L}\p{N}]/u.test(text)) return this.resumeVoice()
     clearTimeout(this.falseStart)
@@ -161,11 +165,11 @@ export class CallSession {
   }
 
   private async ask(text: string): Promise<void> {
-    this.cancelAnswer()
+    // Talking over the bot does not end its work; only Stop does.
     const answer = this.answer = new AbortController()
     this.settle()
     const cutter = new SentenceCutter()
-    const say = (sentences: string[]) => { if (this.answer === answer && sentences.length) { this.queue.push(...sentences); void this.speakNext() } }
+    const say = (sentences: string[]) => { if (this.answer === answer && sentences.length) this.enqueue(sentences) }
     try {
       for await (const piece of this.options.chat.ask(text, answer.signal)) {
         // Leaving the loop leaves the answer to finish in the chat.
@@ -182,6 +186,13 @@ export class CallSession {
 
   // ── Speaking ──────────────────────────────────────────────────────────
 
+  private enqueue(sentences: string[]): void {
+    const next = this.voice && this.queue.length === 1 ? sentences[0] : undefined
+    this.queue.push(...sentences)
+    if (next !== undefined) this.options.output.prepare?.(next)
+    void this.speakNext()
+  }
+
   private async speakNext(): Promise<void> {
     if (this.voice || this.listening || this.over) return
     const sentence = this.queue[0]
@@ -189,6 +200,7 @@ export class CallSession {
     const voice = this.voice = new AbortController()
     clearTimeout(this.quiet)
     this.set({ phase: 'speaking', saying: sentence })
+    if (this.queue[1] !== undefined) this.options.output.prepare?.(this.queue[1])
     try {
       await this.options.output.speak(sentence, voice.signal)
     } catch (error) {

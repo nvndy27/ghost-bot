@@ -1,4 +1,5 @@
 import type { DesktopControlBridge } from './desktop-control.ts'
+import type { CallStarter } from './call.ts'
 import type { SpeechBridge } from './speech.ts'
 import {
   WorkspaceDiscoveryOperationSchema, WorkspacePreviewInputSchema, WorkspaceSearchInputSchema,
@@ -829,6 +830,8 @@ export const StartRunInputSchema = z
     text: z.string().trim().min(1).max(32_000),
     serviceTier: z.string().trim().min(1).max(32).optional(),
     handoffSource: z.object({botId:BotIdSchema,runtimeId:z.string().min(1).max(64)}).strict().optional(),
+    /** Said in a call: the answer is read aloud. `computer`: the bot can also use this computer. */
+    spoken: z.object({ computer: z.boolean() }).strict().optional(),
     attachments: z.array(z.object({
       name: z.string().min(1).max(200),
       mime: z.string().max(100),
@@ -2734,6 +2737,8 @@ export type AgentSession = { agent: 'claude' | 'codex'; id: string; cwd: string;
 export interface GhostBotBridge extends ProjectRegistryBridge {
   /** The voice and the hearing for calls. */
   speech?: SpeechBridge
+  /** Calls with a bot. Only in the main window. */
+  call?: CallStarter
   /** Computer use on the person's own screen. */
   desktopControl?: DesktopControlBridge & { onShowBot(listener: (botId: string) => void): () => void }
   listWorkspaceRuntimes(): Promise<WorkspaceRuntimeCatalog>

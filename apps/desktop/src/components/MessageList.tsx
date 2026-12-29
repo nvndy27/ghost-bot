@@ -489,6 +489,7 @@ export function MessageList({
               const said = msg.text.split(TERMINAL_MARK)[0]!.trim()
               return <Fragment key={msg.id}>{heading}<div className="gb-user-turn" data-search-message-id={msg.id} data-search-reply-index="">
                 {msg.steered && <small className="gb-muted">Added while working</small>}
+                {msg.spoken && <small className="gb-muted">Said in a call</small>}
                 {msg.files && <AttachmentList files={msg.files} />}<UserMessage text={msg.text} time={msg.timestamp} />
                 {said && <div className="gb-message-actions"><small>{msg.timestamp}</small><CopyMessage text={said} />
                   {onSaveNote && <SaveNote text={said} onSave={onSaveNote} />}</div>}

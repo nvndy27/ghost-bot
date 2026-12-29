@@ -21,11 +21,14 @@ export interface SpeechInput {
 export interface SpeechOutput {
   /** Resolves when the sentence was heard to its end, or at once when `signal` stops it. */
   speak(sentence: string, signal: AbortSignal): Promise<void>
+  /** This one comes soon: making its sound now leaves no gap before it. */
+  prepare?(sentence: string): void
 }
 
 /** The bot's ordinary chat: what is said in a call is a message there, and so is the answer. */
 export interface CallChat {
-  /** The answer in pieces. Aborting `signal` cancels it; leaving the loop early only stops reading it aloud. */
+  /** The answer in pieces. Aborting `signal` cancels it; leaving the loop early only stops reading it aloud.
+   *  Asked again before the end, the words join the work that is going on where the model can do that. */
   ask(text: string, signal: AbortSignal): AsyncIterable<string>
 }
 

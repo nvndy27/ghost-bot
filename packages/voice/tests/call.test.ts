@@ -10,12 +10,12 @@ async function call(t: TestContext, more: Partial<CallOptions> = {}) {
   t.after(() => mock.timers.reset())
   let hear!: SpeechEvents
   const microphone = { muted: false, stopped: false }
-  const spoken: string[] = []
+  const spoken: string[] = [], prepared: string[] = []
   let heard: (() => void) | null = null
   const asked: { text: string; signal: AbortSignal; say: (piece: string) => void; end: () => void; fail: () => void; left: boolean }[] = []
   const session = new CallSession({
     input: { start: async events => { hear = events }, setMuted: muted => { microphone.muted = muted }, stop: () => { microphone.stopped = true } },
-    output: { speak: (sentence, signal) => { spoken.push(sentence); return new Promise(resolve => { heard = resolve; signal.addEventListener('abort', () => resolve()) }) } },
+    output: { speak: (sentence, signal) => { spoken.push(sentence); return new Promise(resolve => { heard = resolve; signal.addEventListener('abort', () => resolve()) }) }, prepare: sentence => { prepared.push(sentence) } },
     chat: { async *ask(text, signal) {
       const pieces: (string | null | Error)[] = []
       let wake = () => {}
@@ -33,7 +33,7 @@ async function call(t: TestContext, more: Partial<CallOptions> = {}) {
     ...more,
   })
   await session.start()
-  return { session, microphone, spoken, asked, get hear() { return hear }, finish: async () => { heard?.(); await tick() },
+  return { session, microphone, spoken, prepared, asked, get hear() { return hear }, finish: async () => { heard?.(); await tick() },
     say: async (text: string) => { hear.speechStart(); hear.final(text); await tick() }, pass: async (ms: number) => { mock.timers.tick(ms); await tick() } }
 }
 
@@ -76,7 +76,7 @@ test('the first sentence is spoken before the answer is finished', async t => {
   assert.equal(c.session.view().phase, 'listening')
 })
 
-test('talking over the bot stops it and cancels that answer; a cough only makes it say the sentence again', async t => {
+test('talking over the bot stops its voice, not its work; a cough only makes it say the sentence again', async t => {
   const c = await call(t)
   await c.say('Kể đi')
   c.asked[0]!.say('Một. Hai. Ba. '); await tick()
@@ -90,10 +90,22 @@ test('talking over the bot stops it and cancels that answer; a cough only makes 
   c.hear.speechStart(); await c.pass(1000); c.hear.partial('thôi'); await c.pass(1000)
   assert.deepEqual([c.spoken.length, c.session.view().hearing], [3, 'thôi'])
   c.hear.final('thôi nói việc khác'); await tick()
-  assert.equal(c.asked[0]!.signal.aborted, true)
+  assert.equal(c.asked[0]!.signal.aborted, false)
   assert.equal(c.asked[1]!.text, 'thôi nói việc khác')
   c.asked[0]!.say('Bốn. '); await tick()
   assert.equal(c.spoken.length, 3)
+  c.hear.final('Dừng lại'); await tick()
+  assert.equal(c.asked[1]!.signal.aborted, true)
+})
+
+test('the sentence after this one is made ahead, and typing works while muted', async t => {
+  const c = await call(t)
+  await c.say('Kể đi')
+  c.asked[0]!.say('Một. Hai. Ba. '); await tick()
+  assert.deepEqual(c.prepared, ['Hai.'])
+  c.session.mute(true)
+  c.session.type('viết ngắn thôi'); await tick()
+  assert.equal(c.asked[1]!.text, 'viết ngắn thôi')
 })
 
 test('hanging up stops listening and speaking, and neither the answer nor the task', async t => {

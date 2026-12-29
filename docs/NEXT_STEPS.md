@@ -14,10 +14,9 @@ Updated 2026-12-25 for 0.2.56 (#236 the new layout, #238 discussions and pull re
 
 ## Computer use and calls (#335)
 
-1. On the maintainer's Windows: `make-cases.ts`, then the pilot and the full benchmark for Claude Sonnet 5.6, GPT-6.1 Terra and Gemini Helium ([how](../scripts/computer-use-bench/README.md)). Write what passes into `MEASURED` in `apps/daemon/src/computer-use/desktop-models.ts`.
-2. By hand there: Unikey, two screens, 125% and 150%, Esc twice, Defender.
-3. Choose the engines that listen and speak on the computer, with about 50 real sentences.
-4. The interface after the maintainer's design, and the helper in the installer.
+1. On the maintainer's Windows, with the newest installer: a bot at work in Ghost Bot's own window, a voice chosen and downloaded in Settings, then a real call: loudspeakers and a headset, talking over the bot, a task on the computer, a question while in the call.
+2. The maintainer's word on the eight voices. The other choice is VieNeu-TTS with Kokoro.
+3. What calls do not have yet is in [Known issues](KNOWN_ISSUES.md).
 
 ## Overnight track (#259)
 

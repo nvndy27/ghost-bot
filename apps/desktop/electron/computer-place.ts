@@ -17,6 +17,18 @@ export function barBounds(area: ScreenBox, height: number, kept?: BarPlace): Scr
   }
 }
 
+/** The card of a call: 480 wide in the middle, 640 while the bot works in an app, or small in the corner. It keeps the middle and the bottom where the person left it. */
+export function callBounds(area: ScreenBox, size: { width: number; height: number; corner: boolean }, kept?: { middle: number; bottom: number }): ScreenBox {
+  const width = Math.min(Math.round(size.width), area.width), height = Math.min(Math.round(size.height), area.height)
+  const x = kept ? kept.middle - width / 2 : size.corner ? area.x + area.width - width - BAR.above + BAR.margin : area.x + (area.width - width) / 2
+  const bottom = kept?.bottom ?? area.y + area.height - BAR.above + BAR.margin
+  return {
+    x: Math.round(Math.max(area.x, Math.min(x, area.x + area.width - width))),
+    y: Math.round(Math.max(area.y, Math.min(bottom, area.y + area.height) - height)),
+    width, height,
+  }
+}
+
 const SHOWN: DesktopSessionView['phase'][] = ['working', 'held', 'approval', 'guide']
 
 /** What is drawn over the app, in the coordinates of a window that covers `area`. `toDip` turns screen pixels into the app's own. */

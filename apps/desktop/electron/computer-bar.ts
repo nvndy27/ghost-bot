@@ -2,7 +2,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { app, BrowserWindow, globalShortcut, ipcMain, screen, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron'
 import { DesktopCommandSchema, DesktopGrantsSchema, DesktopHistorySchema, DesktopProviderSchema, DesktopSessionSchema, DesktopStatusSchema, DesktopWatchSchema, RevokeAppSchema,
-  StartDesktopSchema, type DesktopCatalog, type DesktopProvider, type DesktopSessionView, type OverlayView, type ScreenBox } from '@ghost-bot/shared-types/desktop-control'
+  StartDesktopSchema, type StartDesktop, type DesktopCatalog, type DesktopProvider, type DesktopSessionView, type OverlayView, type ScreenBox } from '@ghost-bot/shared-types/desktop-control'
 import { AntigravityStatusSchema, BotsListResponseSchema, ClaudePlanStatusSchema, RuntimeSnapshotSchema } from '@ghost-bot/shared-types/ipc'
 import { z } from 'zod'
 import { barBounds, overlayView, type BarPlace } from './computer-place.js'
@@ -11,6 +11,10 @@ type Query = <T>(path: string, schema: z.ZodType<T>, options?: { method?: 'GET' 
 export interface ComputerBarOptions {
   query: Query
   main: () => BrowserWindow | null
+  /** The window of a call, which shows the task of the bot it is with. */
+  call: () => { window: BrowserWindow | null; botId: string | null }
+  /** Shows that call instead of the bar. False when there is none. */
+  showCall: () => boolean
   /** The same page as the main window; its bridge says which part it draws. */
   load: (window: BrowserWindow) => Promise<void>
   /** Whether a request comes from the untouched page of this window. */
@@ -19,6 +23,19 @@ export interface ComputerBarOptions {
   guard: (window: BrowserWindow) => void
   preloads: string
   placesFile: string
+}
+
+/** A see-through window without a frame that stays over the other apps. */
+export function floating(options: Pick<ComputerBarOptions, 'preloads' | 'guard'>, preload: string, bounds: ScreenBox, more: Electron.BrowserWindowConstructorOptions): BrowserWindow {
+  const window = new BrowserWindow({
+    ...bounds, show: false, frame: false, transparent: true, backgroundColor: '#00000000', hasShadow: false, resizable: false, minimizable: false, maximizable: false, fullscreenable: false,
+    skipTaskbar: true, alwaysOnTop: true, title: 'Ghost Bot Computer use', ...more,
+    webPreferences: { preload: join(options.preloads, preload), contextIsolation: true, sandbox: true, nodeIntegration: false, webSecurity: true, backgroundThrottling: false },
+  })
+  window.setAlwaysOnTop(true, 'screen-saver')
+  window.setMenu(null)
+  options.guard(window)
+  return window
 }
 
 export const OPEN_KEY = 'Control+Alt+G'
@@ -62,13 +79,13 @@ export class ComputerBar {
 
   private register(): void {
     const handle = (name: string, run: (raw: unknown) => unknown, barOnly = false) => ipcMain.handle('ghost:desktop-control:' + name, (event, raw) => {
-      const { trusted, main } = this.options
-      if (this.closed || !(trusted(event, this.bar) || (!barOnly && trusted(event, main())))) throw new Error('Computer use request unauthorized')
+      const { trusted, main, call } = this.options
+      if (this.closed || !(trusted(event, this.bar) || (!barOnly && (trusted(event, main()) || trusted(event, call().window))))) throw new Error('Computer use request unauthorized')
       return run(raw)
     })
     handle('status', () => this.post('status', DesktopStatusSchema))
     // The helper may take ten seconds on its first start, while the virus scanner looks at it.
-    handle('start', raw => this.post('start', DesktopSessionSchema, { ...StartDesktopSchema.parse(raw), mainWindow: this.mainWindow() }, 20_000))
+    handle('start', raw => this.start(StartDesktopSchema.parse(raw)))
     handle('command', async raw => (await this.post('command', z.object({ accepted: z.boolean() }), DesktopCommandSchema.parse(raw))).accepted)
     handle('grants', async () => (await this.post('grants', DesktopGrantsSchema)).grants)
     handle('revoke', async raw => (await this.post('grants/revoke', z.object({ revoked: z.boolean() }), RevokeAppSchema.parse(raw))).revoked)
@@ -90,6 +107,21 @@ export class ComputerBar {
       main.show(); main.focus()
       main.webContents.send('ghost:desktop-control:show-bot', id.parse(raw))
     })
+  }
+
+  private start(input: StartDesktop): Promise<DesktopSessionView> {
+    return this.post('start', DesktopSessionSchema, { ...input, mainWindow: this.mainWindow() }, 20_000)
+  }
+  /** For a call: whether this bot can work in the apps on the screen, and a task that was said. */
+  async canUse(botId: string): Promise<boolean> {
+    const { available, bots } = await this.post('status', DesktopStatusSchema)
+    return available && bots.some(bot => bot.botId === botId && bot.provider && !bot.problem)
+  }
+  async startFor(botId: string, task: string): Promise<void> { await this.start({ botId, task }) }
+
+  /** The windows that show the task of a bot. */
+  private get shows(): BrowserWindow[] {
+    return [this.options.main(), this.bar, this.options.call().window].filter((window): window is BrowserWindow => window !== null && !window.isDestroyed())
   }
 
   /** Windows' number for the main window. The bar and the drawing are never given to a bot. */
@@ -122,18 +154,11 @@ export class ComputerBar {
   }
 
   private window(preload: string, bounds: ScreenBox, more: Electron.BrowserWindowConstructorOptions): BrowserWindow {
-    const window = new BrowserWindow({
-      ...bounds, show: false, frame: false, transparent: true, backgroundColor: '#00000000', hasShadow: false, resizable: false, minimizable: false, maximizable: false, fullscreenable: false,
-      skipTaskbar: true, alwaysOnTop: true, title: 'Ghost Bot Computer use', ...more,
-      webPreferences: { preload: join(this.options.preloads, preload), contextIsolation: true, sandbox: true, nodeIntegration: false, webSecurity: true, backgroundThrottling: false },
-    })
-    window.setAlwaysOnTop(true, 'screen-saver')
-    window.setMenu(null)
-    this.options.guard(window)
-    return window
+    return floating(this.options, preload, bounds, more)
   }
 
   private async toggle(): Promise<void> {
+    if (this.options.showCall()) return
     // Hiding it never stops a bot: Esc twice and the main window still do.
     if (this.bar && !this.bar.isDestroyed() && this.bar.isVisible() && this.bar.isFocused()) return this.bar.hide()
     await this.show()
@@ -187,8 +212,8 @@ export class ComputerBar {
         if (inside !== this.inside) { this.inside = inside; app.setAccessibilitySupportEnabled(inside) }
         if (started && !this.bots.some(bot => bot.id === answer.session!.botId)) await this.readBots()
         // A question has to be seen even when the bar was hidden. It does not take the keyboard.
-        if (this.session && ['app', 'approval', 'question', 'blocked'].includes(this.session.phase) && this.bar && !this.bar.isVisible()) { this.place(true); this.bar.showInactive() }
-        for (const window of [this.options.main(), this.bar]) if (window && !window.isDestroyed()) window.webContents.send('ghost:desktop-control:changed', this.session)
+        if (this.session && this.options.call().botId !== this.session.botId && ['app', 'approval', 'question', 'blocked'].includes(this.session.phase) && this.bar && !this.bar.isVisible()) { this.place(true); this.bar.showInactive() }
+        for (const window of this.shows) window.webContents.send('ghost:desktop-control:changed', this.session)
         this.draw()
       } catch {
         if (this.watching) await new Promise(resolve => setTimeout(resolve, 1000))
@@ -203,7 +228,7 @@ export class ComputerBar {
     const found = this.bots.find(bot => bot.id === session?.botId)
     const view = area && overlayView(session, found ? { id: found.id, name: found.name, avatar: found.avatar } : null, area, this.notes, toDip)
     const at = view?.pointer && area ? { x: view.pointer.x + area.x, y: view.pointer.y + area.y } : null
-    for (const window of [this.options.main(), this.bar]) if (window && !window.isDestroyed()) window.webContents.send('ghost:desktop-control:pointer', at)
+    for (const window of this.shows) window.webContents.send('ghost:desktop-control:pointer', at)
     if (!view || !area) { this.overlay?.hide(); return }
     void this.over(area, view)
   }
@@ -226,6 +251,8 @@ export class ComputerBar {
     // An app's open menu is on top as well, and the newest one wins: without this it covers the bot's pointer.
     this.overlay.moveTop()
     this.bar?.moveTop()
+    const { window } = this.options.call()
+    if (window && !window.isDestroyed()) window.moveTop()
   }
 
   close(): void {

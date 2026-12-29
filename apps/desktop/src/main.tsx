@@ -12,6 +12,7 @@ import './styles/right-panel.css'
 import './styles/agent-setup.css'
 import './styles/settings.css'
 import './styles/computer.css'
+import './styles/call.css'
 import { applyChatView } from './state/chatView.ts'
 import { followMouse } from './state/avatarMotion.ts'
 
@@ -20,7 +21,7 @@ const bridge = window.terminalFixture
 applyChatView()
 followMouse()
 const cli = window.cliFixture
-if (window.floatingBar || window.screenOverlay) {
+if (window.floatingBar || window.screenOverlay || window.voiceCall) {
   void import('./ComputerWindow.tsx').then(({ ComputerWindow }) => root.render(<ComputerWindow />))
 } else if (cli) {
   void import('./CliFixture.tsx').then(({ CliFixture }) => root.render(<CliFixture bridge={cli} />))

@@ -26,6 +26,7 @@ import {
   type CombinedExecutionContext,
 } from './context-assembler.ts'
 import { RunEventStore } from './event-store.ts'
+import { spokenNote } from './spoken.ts'
 import { buildMockScenarioPlan } from './mock-scenarios.ts'
 import { settleRunProcess, type RunProcess } from './run-process.ts'
 import {
@@ -80,6 +81,7 @@ export interface StartRunInput {
   text: string
   serviceTier?: string
   handoffSource?: {botId:string;runtimeId:string}
+  spoken?: { computer: boolean }
   attachments?: IncomingAttachment[]
 }
 
@@ -818,7 +820,7 @@ export class RunOrchestrator {
 
     // Checked before anything is stored or sent: a file the provider cannot receive stops the whole message.
     const files = input.attachments?.length ? prepareAttachments(preBot.runtime_id, input.attachments) : undefined
-    const providerText = trimmedText + (files?.text ?? '')
+    const providerText = trimmedText + (files?.text ?? '') + (input.spoken ? spokenNote(input.spoken.computer) : '')
     const images = files?.images.length ? files.images : undefined
 
     const isMockRuntime = Boolean(team && !team.live) || preBot.runtime_id === 'mock' || preBot.runtime_id === 'mock-offline'
@@ -1325,7 +1327,7 @@ export class RunOrchestrator {
         .run(
           userMessageId,
           input.sessionId,
-          serializeMessageContent(trimmedText, files && { attachments: files.shown }),
+          serializeMessageContent(trimmedText, { ...(files ? { attachments: files.shown } : {}), ...(input.spoken ? { spoken: true } : {}) }),
           baseOrder + 1,
           now,
           now,

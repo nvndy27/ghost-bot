@@ -2,6 +2,13 @@
 
 Evidence for recent work, newest first. It says what was checked at the time, not how the app looks or should look now: that is [the design](DESIGN_SYSTEM.md). Entries for 0.2.42 and older are in [the 0.2.48 copy](https://github.com/nvndy27/ghost-bot/blob/v0.2.48/docs/PROGRESS.md).
 
+## Calls with a bot (#335, sections 5 and 7), 2026-12-29
+
+- `tests/call-app-electron.test.ts`: the built app on Linux with a stand-in helper and Chromium's own microphone. The phone, the setup, Call, a sentence heard, sent to the chat, answered by the mock model and spoken, the strip, Mute, End call; the main window is refused the microphone.
+- `tests/call-card-electron.test.ts`: every state of the card and the strip, talking over the bot, typing, a question, no microphone. `tests/call-chat.test.ts`: the messages, steering a reply that runs, the hand-over to Computer use. `packages/voice`: the turns.
+- By hand, on Linux: the card in Chromium with the real helper and models, and a spoken Vietnamese sentence as the microphone. "Mở terminal rồi chạy thử giúp mình nhé" was heard right but for its last word (nha); words showed while it was said; the text was final about 2 s after the end, and the first sentence of the answer took 0.6 s to make.
+- Not done: Windows, a real microphone and voice, echo, a real model in a call.
+
 ## A bot can use Ghost Bot's own window (#335), 2026-12-29
 
 - Asked for by the maintainer: until now the helper refused every window of Ghost Bot. Now it takes the number of the main window and allows that one only.
@@ -14,7 +21,7 @@ Evidence for recent work, newest first. It says what was checked at the time, no
 - `native/speech-helper/e2e/run.ts` with the real models: three sentences spoken and heard back through one program, ready after 3.8 s, a sentence made in 0.8 to 1 s and heard in 1.5 to 1.8 s, silence gives nothing.
 - Settings has Voice calls: `tests/speech-models.test.ts` (one download at a time, goes on after a cut, damaged ones thrown away, a full disk said before it starts), `tests/voice-settings-electron.test.ts` (every state of the page, also looked at in Chromium).
 - CI job Speech helper does it on hosted Windows with the real models: downloads them as the app does, speaks three sentences and hears them.
-- Not done: a real voice, a microphone and the call card.
+- Not done: a real voice.
 
 ## Computer use opens apps by itself (#335), 2026-12-29
 

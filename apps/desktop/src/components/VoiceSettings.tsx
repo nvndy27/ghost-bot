@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Pause, Play, Trash2 } from 'lucide-react'
-import { VOICES, type SpeechPackId, type SpeechPackView, type SpeechView, type VoiceId } from '@ghost-bot/shared-types/speech'
+import { VOICES, type SpeechBridge, type SpeechPackId, type SpeechPackView, type SpeechView, type VoiceId } from '@ghost-bot/shared-types/speech'
 import enAnna from '../assets/voices/en-anna.mp3'
 import enJack from '../assets/voices/en-jack.mp3'
 import enKate from '../assets/voices/en-kate.mp3'
@@ -40,14 +40,13 @@ function Progress({ name, pack, onCancel }: { name: string; pack: SpeechPackView
   </span>
 }
 
-export function VoiceSettings({ view, onError }: { view: SpeechView; onError: (message: string) => void }) {
+export function VoiceSettings({ view, onError, speech = window.ghostBot?.speech }: { view: SpeechView; onError: (message: string) => void; speech?: Pick<SpeechBridge, 'choose' | 'cancel' | 'remove'> }) {
   const [playing, setPlaying] = useState<VoiceId | null>(null)
   const [asking, setAsking] = useState<SpeechPackId | null>(null)
   const sound = useRef<HTMLAudioElement | null>(null)
   useEffect(() => () => sound.current?.pause(), [])
   const { choice, packs } = view
   const run = (work: Promise<void> | undefined) => { void work?.catch((error: unknown) => onError(errorText(error, 'That did not work. Try again.'))) }
-  const speech = window.ghostBot?.speech
 
   const play = (id: VoiceId) => {
     sound.current?.pause()

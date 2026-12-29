@@ -1,14 +1,15 @@
 ## Computer use and calls (#335)
 
 - Only Claude Sonnet 5.6, GPT-6.1 Terra, GPT-6 Luna and Gemini Helium passed the measurement and can be used. To try another model: start Ghost Bot with `GHOST_BOT_COMPUTER_UNMEASURED=1`; `GHOST_BOT_COMPUTER_HELPER` names another helper.
-- The bar has no phone button and Ctrl Alt G cannot be held for a call: the call has no interface yet. The panel shows no small picture of the app.
+- Calls were tried with a stand-in microphone only: not with a real voice, loudspeakers next to the microphone (echo), or a room with noise. Accurate listening keeps a model of 1 GB in memory while a call lasts.
+- Not in calls yet: choosing the model, adding a file, one folded row for a whole call in the chat, a phone in the Computer bar, and holding Ctrl Alt G to call (Electron does not tell when a key is let go).
+- The Computer panel shows no small picture of the app.
 - A bot sees one picture after each step, not the screen as it moves. An app opens by its Start menu name only; one that is not there has to be opened by hand. An app or window that runs as administrator cannot be used.
 - What stands in an allowed window goes to the model as it is, file names in a terminal too.
 - A bank's page in a browser is not known as one: what protects there are the words on its buttons and the rule for card numbers and passwords.
 - The measurement uses drawn pictures, which are easier than real apps.
 - Tried on one Windows 11 computer and a hosted one, with no other antivirus than Defender.
 - A program is known by its path, not its signature.
-- The call has no engine that listens or speaks yet.
 
 ## Open an agent and send (#296)
 

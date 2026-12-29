@@ -17,7 +17,7 @@ const icon = { size: ICON_SIZE.sm, 'aria-hidden': true } as const
 const LAST_BOT = 'ghost-bot.computer.bot'
 
 /** An answer counts only once the card was there long enough to be read; the daemon checks it too. */
-function useReady(card: string | undefined): boolean {
+export function useReady(card: string | undefined): boolean {
   const [ready, setReady] = useState<string>()
   useEffect(() => {
     if (!card) return
