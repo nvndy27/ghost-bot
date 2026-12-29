@@ -21,8 +21,8 @@ pub const RATE: usize = 16_000;
 const PARTIAL_EVERY: usize = RATE * 2 / 5;
 /// `speech` is said again this often while the sound goes on.
 const STILL_EVERY: usize = RATE / 2;
-/// Kept from before the sound was noticed, so the first letter is not cut off in the words so far.
-const BEFORE: usize = RATE * 3 / 10;
+/// Kept from before the sound was noticed, which takes 0.25 s. Without it the first word is lost.
+const BEFORE: usize = RATE * 6 / 10;
 
 #[derive(Deserialize)]
 #[serde(tag = "op", rename_all = "lowercase")]
@@ -171,9 +171,10 @@ fn main() {
                     }
                 }
                 talking = now;
-                for sound in listener.finished() {
+                if listener.finished() {
                     utterance.fetch_add(1, SeqCst);
-                    let _ = hear.send(Heard::Final(sound));
+                    // Not only what the listener marked: it cuts so close that short words at both ends are lost.
+                    let _ = hear.send(Heard::Final(std::mem::take(&mut recent)));
                 }
                 if !talking && recent.len() > BEFORE {
                     recent.drain(..recent.len() - BEFORE);

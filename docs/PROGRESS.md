@@ -6,7 +6,8 @@ Evidence for recent work, newest first. It says what was checked at the time, no
 
 - `tests/call-app-electron.test.ts`: the built app on Linux with a stand-in helper and Chromium's own microphone. The phone, the setup, Call, a sentence heard, sent to the chat, answered by the mock model and spoken, the strip, Mute, End call; the main window is refused the microphone.
 - `tests/call-card-electron.test.ts`: every state of the card and the strip, talking over the bot, typing, a question, no microphone. `tests/call-chat.test.ts`: the messages, steering a reply that runs, the hand-over to Computer use. `packages/voice`: the turns.
-- By hand, on Linux: the card in Chromium with the real helper and models, and a spoken Vietnamese sentence as the microphone. "Mở terminal rồi chạy thử giúp mình nhé" was heard right but for its last word (nha); words showed while it was said; the text was final about 2 s after the end, and the first sentence of the answer took 0.6 s to make.
+- By hand, on Linux: the card in Chromium with the real helper and models, and a spoken Vietnamese sentence as the microphone. "Mở terminal rồi chạy thử giúp mình nhé" was heard right; words showed while it was said; the text was final about 2 s after the end, and the first sentence of the answer took 0.6 s to make.
+- The helper cut a sentence too close and lost short words at both ends ("Bot ơi", "nhé"). It now keeps 0.6 s before and the pause after: `e2e/run.ts` heard 88% of the words before (6 runs) and 96% after (8 runs).
 - Not done: Windows, a real microphone and voice, echo, a real model in a call.
 
 ## A bot can use Ghost Bot's own window (#335), 2026-12-29

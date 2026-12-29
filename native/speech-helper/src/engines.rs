@@ -42,13 +42,11 @@ impl Listener {
         self.0.accept_waveform(sound);
         self.0.detected()
     }
-    pub fn finished(&self) -> Vec<Vec<f32>> {
-        let mut all = Vec::new();
-        while let Some(part) = self.0.front() {
-            all.push(part.samples().to_vec());
-            self.0.pop();
-        }
-        all
+    /// Whether a sentence ended since the last time.
+    pub fn finished(&self) -> bool {
+        let ended = !self.0.is_empty();
+        self.0.clear();
+        ended
     }
     pub fn forget(&self) {
         self.0.reset();
