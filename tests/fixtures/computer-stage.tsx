@@ -13,7 +13,7 @@ const BOTS = [
 ]
 export const base: DesktopSessionView = {
   id: 's', botId: 'dev', task: 'Export the weekly note', startedAt: new Date(Date.now() - 42_000).toISOString(), phase: 'working',
-  model: { provider: 'claude', modelId: 'claude-sonnet-5-6', label: 'claude-sonnet-5-6', most: 'act' }, app: 'Ghost Notes', window: null, pointer: null,
+  model: { provider: 'claude', modelId: 'claude-sonnet-5-6', label: 'claude-sonnet-5-6', most: 'act' }, app: 'Ghost Notes', window: null, ghost: false, pointer: null,
   message: 'Opening the Export menu', appRequest: null, approval: null, question: null, guide: null,
   steps: ['Looked at the screen', 'Clicked “Weekly notes”', 'Scrolled', 'Clicked “Export”'].map((summary, index) => ({ id: String(index), summary, app: 'Ghost Notes', outcome: 'done', at: new Date().toISOString() })),
 }

@@ -1,6 +1,6 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { BrowserWindow, globalShortcut, ipcMain, screen, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron'
+import { app, BrowserWindow, globalShortcut, ipcMain, screen, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron'
 import { DesktopCommandSchema, DesktopGrantsSchema, DesktopHistorySchema, DesktopProviderSchema, DesktopSessionSchema, DesktopStatusSchema, DesktopWatchSchema, RevokeAppSchema,
   StartDesktopSchema, type DesktopCatalog, type DesktopProvider, type DesktopSessionView, type OverlayView, type ScreenBox } from '@ghost-bot/shared-types/desktop-control'
 import { AntigravityStatusSchema, BotsListResponseSchema, ClaudePlanStatusSchema, RuntimeSnapshotSchema } from '@ghost-bot/shared-types/ipc'
@@ -37,6 +37,7 @@ export class ComputerBar {
   private notes = true
   private closed = false
   private watching = false
+  private inside = false
   private places: Record<string, BarPlace> = {}
   private openFor: string | null = null
 
@@ -67,7 +68,7 @@ export class ComputerBar {
     })
     handle('status', () => this.post('status', DesktopStatusSchema))
     // The helper may take ten seconds on its first start, while the virus scanner looks at it.
-    handle('start', raw => this.post('start', DesktopSessionSchema, StartDesktopSchema.parse(raw), 20_000))
+    handle('start', raw => this.post('start', DesktopSessionSchema, { ...StartDesktopSchema.parse(raw), mainWindow: this.mainWindow() }, 20_000))
     handle('command', async raw => (await this.post('command', z.object({ accepted: z.boolean() }), DesktopCommandSchema.parse(raw))).accepted)
     handle('grants', async () => (await this.post('grants', DesktopGrantsSchema)).grants)
     handle('revoke', async raw => (await this.post('grants/revoke', z.object({ revoked: z.boolean() }), RevokeAppSchema.parse(raw))).revoked)
@@ -90,6 +91,17 @@ export class ComputerBar {
       main.webContents.send('ghost:desktop-control:show-bot', id.parse(raw))
     })
   }
+
+  /** Windows' number for the main window. The bar and the drawing are never given to a bot. */
+  private mainWindow(): number | undefined {
+    const main = this.options.main()
+    if (process.platform !== 'win32' || !main || main.isDestroyed()) return undefined
+    const handle = main.getNativeWindowHandle()
+    return Number(handle.length >= 8 ? handle.readBigUInt64LE() : handle.readUInt32LE())
+  }
+
+  /** The bot may press something in the main window now. Not while it waits for Continue, or for an answer after which it looks again. */
+  get usesGhostBot(): boolean { return this.session !== null && this.session.ghost && ['working', 'held', 'approval'].includes(this.session.phase) }
 
   private async readBots() {
     const { bots } = await this.options.query('/bots', BotsListResponseSchema)
@@ -170,6 +182,9 @@ export class ComputerBar {
         version = answer.version
         const started = answer.session && answer.session.id !== this.session?.id
         this.session = answer.session
+        // Without this Chromium tells Windows nothing about its buttons, and every press would have to ask.
+        const inside = Boolean(answer.session?.ghost && !['done', 'stopped', 'failed'].includes(answer.session.phase))
+        if (inside !== this.inside) { this.inside = inside; app.setAccessibilitySupportEnabled(inside) }
         if (started && !this.bots.some(bot => bot.id === answer.session!.botId)) await this.readBots()
         // A question has to be seen even when the bar was hidden. It does not take the keyboard.
         if (this.session && ['app', 'approval', 'question', 'blocked'].includes(this.session.phase) && this.bar && !this.bar.isVisible()) { this.place(true); this.bar.showInactive() }

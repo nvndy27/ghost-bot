@@ -47,6 +47,8 @@ test('the helper client: pictures, own windows, errors, and an act that may or m
   assert.deepEqual(pressed, ['user_input', 'exit'])
   const [first, act, key, left] = lines(join(dir, 'normal'))
   assert.deepEqual(first!.start, ['--own-pid', '11', '--own-pid', '12'])
+  await (await HelperClient.start({ command: process.execPath, args: [fake, join(dir, 'main'), 'normal'], ownPids: [11], mainWindow: 99 })).close()
+  assert.deepEqual(lines(join(dir, 'main'))[0]!.start, ['--own-pid', '11', '--main-window', '99'])
   assert.deepEqual(act, { epoch, hwnd: 7, picture: 1, act: { action: 'click', x: 10, y: 20, right: false, double: false } })
   assert.deepEqual((key!.act as { keys: string }).keys, 'ctrl+s')
   assert.deepEqual(left, { left: true })

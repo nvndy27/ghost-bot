@@ -58,7 +58,7 @@ impl Reader {
             let element = match place {
                 Some((x, y)) => {
                     let hit = window::at((x, y));
-                    if hit.root != target.root && hit.pid != target.pid {
+                    if hit.root != target.root && (hit.pid != target.pid || super::own_pids().contains(&hit.pid)) {
                         return None;
                     }
                     self.automation.ElementFromPoint(POINT { x, y }).ok()?

@@ -12,7 +12,9 @@ const modelRef = z.strictObject({ provider: DesktopProviderSchema, modelId: z.st
 export type DesktopModelRef = z.infer<typeof modelRef>
 
 /** `model`: work with this one instead of the bot's own, this once. */
-export const StartDesktopSchema = z.strictObject({ botId: id, task: z.string().trim().min(1).max(4000), model: modelRef.optional() })
+export const StartDesktopSchema = z.strictObject({ botId: id, task: z.string().trim().min(1).max(4000), model: modelRef.optional(),
+  /** The main window, so the bot can use it. Only the main process fills this in. */
+  mainWindow: z.number().int().positive().optional() })
 export type StartDesktop = z.infer<typeof StartDesktopSchema>
 export const DesktopCommandSchema = z.discriminatedUnion('command', [
   z.strictObject({ sessionId: id, command: z.enum(['pause', 'resume', 'stop', 'next', 'take-over']) }),
@@ -41,9 +43,11 @@ export const DesktopSessionSchema = z.object({
   app: z.string().nullable(),
   /** On the screen, in its own pixels. */
   window: box.nullable(), pointer: point.nullable(),
+  /** The bot works in Ghost Bot's own main window. */
+  ghost: z.boolean().default(false),
   message: z.string(),
   appRequest: z.object({ id, app: z.string(), exe: z.string(), provider: DesktopProviderSchema,
-    /** A password manager or a part of Windows' security: always asked about by itself. */
+    /** A password manager, a part of Windows' security, or Ghost Bot itself: always asked about by itself. */
     guarded: z.boolean() }).nullable(),
   approval: z.object({ id, app: z.string(), summary: z.string(), reason: z.string(), text: z.string().optional(), allow: z.boolean() }).nullable(),
   question: z.string().nullable(),

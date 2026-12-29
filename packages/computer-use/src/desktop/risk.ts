@@ -15,8 +15,9 @@ export type Risk =
   | { level: 'person'; reason: string }
   | { level: 'refuse'; reason: string }
 
-/** Where a step happens. `line`: what the bot typed in this terminal since its last Enter; null when something else may stand there. */
-export interface Place { exe: string; line: string | null }
+/** Where a step happens. `line`: what the bot typed in this terminal since its last Enter; null when something else may stand there.
+ *  `ghost`: in Ghost Bot itself. */
+export interface Place { exe: string; line: string | null; ghost?: boolean }
 
 const WORDS = [
   'send', 'submit', 'post', 'publish', 'reply', 'share', 'tweet', 'forward',
@@ -66,6 +67,10 @@ export function normalizeKeys(keys: string): string | null {
   return [...held, key].join('+')
 }
 
+/** In Ghost Bot these start work, give a bot something to do, or change what one is. */
+const GHOST_WORDS = ['create', 'save', 'add', 'start', 'retry', 'commit', 'push', 'merge', 'pull', 'apply', 'enable', 'connect', 'import', 'duplicate', 'archive',
+  'restore', 'auto', 'full access', 'terminal agents']
+
 const LINE = /[\r\n]/
 /** Quiet elsewhere, but these end a program or run the line in a terminal. */
 const LOUD_IN_TERMINAL = new Set(['ctrl+c', 'shift+enter'])
@@ -98,6 +103,10 @@ export function assess(command: Act, element: ElementInfo | null, asked: AskLeve
       return { level: 'person', reason: 'Passwords, codes and card numbers are yours to type.' }
     }
   }
+  // An agent in Ghost Bot's own terminal takes a single key as an answer to its question.
+  if (place.ghost && (command.action === 'type' || command.action === 'key') && (!element?.name || has(element.name, ['terminal']))) {
+    return { level: 'ask', reason: 'This goes into a terminal, where one key can approve something', ...(command.action === 'type' ? { text: command.text } : {}) }
+  }
   if (isTerminal(place.exe) && (command.action === 'key' || command.action === 'type')) {
     const run = runs(command, keys, place.line)
     if (run && (run.text === null || LINE.test(run.text) || !onlyShows(run.text))) {
@@ -118,7 +127,7 @@ export function assess(command: Act, element: ElementInfo | null, asked: AskLeve
   }
   if (command.risky) return { level: 'ask', reason: 'The bot marked this as risky' }
   if (command.action === 'drag' && isFiles(place.exe)) return { level: 'ask', reason: 'This can move files' }
-  const word = finds ? undefined : has(`${element?.name ?? ''} ${command.action === 'key' ? '' : command.target}`, WORDS)
+  const word = finds ? undefined : has(`${element?.name ?? ''} ${command.action === 'key' ? '' : command.target}`, place.ghost ? [...WORDS, ...GHOST_WORDS] : WORDS)
   if (word) return { level: 'ask', reason: `The control says “${word}”` }
   if (!element?.name && command.action !== 'key') return { level: 'ask', reason: 'Windows does not say what this control is' }
   return everyStep

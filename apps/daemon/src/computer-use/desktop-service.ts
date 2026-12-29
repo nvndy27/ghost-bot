@@ -17,16 +17,16 @@ export interface PastSession { id: string; botId: string; task: string; state: s
 export type StartedHelper = DesktopHelper & { close(): Promise<void> }
 export interface DesktopControlOptions {
   /** Null: this computer has no helper, so Computer use is off. */
-  startHelper: (() => Promise<StartedHelper>) | null
+  startHelper: ((mainWindow?: number) => Promise<StartedHelper>) | null
   modelFor: (choice: ModelChoice) => PictureModel
   /** The measured ones; null when any may be tried. */
   models?: DesktopStatus['models']
 }
 
 type ModelChoice = Pick<BotRecord, 'runtimeId' | 'modelId'>
-export const helperStarter = (command: string, args: string[] = []) => (): Promise<StartedHelper> =>
+export const helperStarter = (command: string, args: string[] = []) => (mainWindow?: number): Promise<StartedHelper> =>
   // The parent is the desktop app, which owns every Ghost Bot window.
-  HelperClient.start({ command, args, ownPids: [process.pid, process.ppid] })
+  HelperClient.start({ command, args, ownPids: [process.pid, process.ppid], mainWindow })
 
 const chosen = ({ provider, modelId }: DesktopModelRef): ModelChoice => ({ runtimeId: runtimeOf(provider), modelId })
 
@@ -76,7 +76,7 @@ export class DesktopControlService {
     this.busy = true
     let helper: StartedHelper | null = null
     try {
-      helper = await startHelper()
+      helper = await startHelper(input.mainWindow)
       // Ghost Bot closed, or the bot was deleted, while it started.
       if (this.closing) throw new DaemonError('DESKTOP_CONTROL_OFF', 'Ghost Bot is closing.', { statusCode: 503 })
       this.bot(bot.id)

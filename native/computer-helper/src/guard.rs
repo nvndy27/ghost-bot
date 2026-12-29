@@ -67,9 +67,10 @@ pub struct Allowed {
     pub shared_host: bool,
 }
 
-pub fn may_act(hit: &Hit, allowed: &Allowed, own_pids: &[u32]) -> Result<(), &'static str> {
+/// `main_window`: the one window of Ghost Bot itself that may be used. Its bar, its questions and what it draws over apps never are.
+pub fn may_act(hit: &Hit, allowed: &Allowed, own_pids: &[u32], main_window: isize) -> Result<(), &'static str> {
     if own_pids.contains(&hit.pid) {
-        return Err("own_window");
+        return if main_window != 0 && hit.root == main_window && allowed.root == main_window { Ok(()) } else { Err("own_window") };
     }
     if hit.elevated {
         return Err("elevated");
@@ -135,14 +136,19 @@ mod tests {
     fn clicks_only_the_allowed_app() {
         let allowed = Allowed { root: 10, pid: 5, shared_host: false };
         let hit = |root, pid, elevated| Hit { root, pid, elevated };
-        assert_eq!(may_act(&hit(10, 5, false), &allowed, &[1]), Ok(()));
-        assert_eq!(may_act(&hit(11, 5, false), &allowed, &[1]), Ok(())); // its menu
-        assert_eq!(may_act(&hit(12, 6, false), &allowed, &[1]), Err("wrong_window"));
-        assert_eq!(may_act(&hit(13, 1, false), &allowed, &[1]), Err("own_window"));
-        assert_eq!(may_act(&hit(10, 5, true), &allowed, &[1]), Err("elevated"));
+        assert_eq!(may_act(&hit(10, 5, false), &allowed, &[1], 0), Ok(()));
+        assert_eq!(may_act(&hit(11, 5, false), &allowed, &[1], 0), Ok(())); // its menu
+        assert_eq!(may_act(&hit(12, 6, false), &allowed, &[1], 0), Err("wrong_window"));
+        assert_eq!(may_act(&hit(13, 1, false), &allowed, &[1], 0), Err("own_window"));
+        assert_eq!(may_act(&hit(10, 5, true), &allowed, &[1], 0), Err("elevated"));
         // Even if someone allowed Ghost Bot itself.
-        assert_eq!(may_act(&hit(13, 1, false), &Allowed { root: 13, pid: 1, shared_host: false }, &[1]), Err("own_window"));
+        let ghost = Allowed { root: 13, pid: 1, shared_host: false };
+        assert_eq!(may_act(&hit(13, 1, false), &ghost, &[1], 0), Err("own_window"));
+        // Its main window, once that is named; never another of its windows, and never by way of another app.
+        assert_eq!(may_act(&hit(13, 1, false), &ghost, &[1], 13), Ok(()));
+        assert_eq!(may_act(&hit(14, 1, false), &ghost, &[1], 13), Err("own_window"));
+        assert_eq!(may_act(&hit(13, 1, false), &allowed, &[1], 13), Err("own_window"));
         let store = Allowed { shared_host: true, ..allowed };
-        assert_eq!(may_act(&hit(11, 5, false), &store, &[1]), Err("wrong_window"));
+        assert_eq!(may_act(&hit(11, 5, false), &store, &[1], 0), Err("wrong_window"));
     }
 }

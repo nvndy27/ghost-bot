@@ -23,6 +23,7 @@ import { ANTIGRAVITY_CONNECT_MS, askAgainOnTimeout, DAEMON_TIMEOUT, encodeDaemon
 import { locateWindowsCli, windowsCliFolders, windowsHostEnv } from '@ghost-bot/shared-types/windows-tools'
 import { canSelfUpdate, pickUpdate, RELEASES_API, updaterPendingDir, type AvailableUpdate } from './update-check.js'
 import { ComputerBar } from './computer-bar.js'
+import { keepForPerson } from './person-only.js'
 import { computeNextZoomLevel, resolveZoomShortcutAction } from './zoom.js'
 import { readAgentUsage } from './agent-usage.js'
 import { listAgentSessions } from './agent-sessions.js'
@@ -637,6 +638,7 @@ async function askInOwnWindow(parent: BrowserWindow, question: Question) {
 const asked = async (parent: BrowserWindow, question: Question) => ({ response: await askInOwnWindow(parent, question) ? 1 : 0, checkboxChecked: false })
 
 function registerIpcHandlers(): void {
+  keepForPerson(ipcMain, event => event.sender === mainWindow?.webContents && (computerBar?.usesGhostBot ?? false))
   ipcMain.handle('ghost:workspace:agent-usage', event => {
     if (!isAuthorizedSender(event) || quitting) throw new Error('Usage request unauthorized')
     // Automated mock runs must not call the person's real accounts.

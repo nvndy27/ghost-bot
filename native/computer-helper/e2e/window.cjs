@@ -39,7 +39,7 @@ app.whenReady().then(async () => {
   window.on('page-title-updated', e => e.preventDefault())
   await window.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(role === 'target' ? target : plain(role === 'own' ? '#00ff00' : '#ff0000')))
   if (role === 'target') window.show(); else window.showInactive()
-  say({ ready: true, pid: process.pid })
+  say({ ready: true, pid: process.pid, hwnd: process.platform === 'win32' ? Number(window.getNativeWindowHandle().readBigUInt64LE()) : 0 })
   require('node:readline').createInterface({ input: line }).on('line', op => {
     if (op === 'menu') Menu.buildFromTemplate([{ label: 'Paste special' }, { label: 'Delete row' }]).popup({ window, x: 60, y: 200 })
     else if (op === 'hide') { window.hide(); say({ hidden: true }) }

@@ -1,12 +1,12 @@
 //! Hears every key and click on the computer, on its own thread, and does as little as possible there:
 //! Windows removes a hook that is slow. What was typed is never kept or sent anywhere.
-use super::{now_us, own_pids, send, stop, window, ARMED, LAST_INPUT_US, USER_ACTIVE};
+use super::{main_window, now_us, own_pids, send, stop, window, ARMED, LAST_INPUT_US, USER_ACTIVE, WORKS_IN};
 use crate::guard::{source, DoubleEsc, Source, HOLD_MS};
 use serde_json::json;
 use std::cell::RefCell;
 use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
 use std::sync::mpsc;
-use windows::Win32::Foundation::{HANDLE, LPARAM, LRESULT, POINT, WPARAM};
+use windows::Win32::Foundation::{HANDLE, HWND, LPARAM, LRESULT, POINT, WPARAM};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::StationsAndDesktops::{CloseDesktop, GetUserObjectInformationW, OpenInputDesktop, DESKTOP_CONTROL_FLAGS, DESKTOP_READOBJECTS, UOI_NAME};
 use windows::Win32::UI::WindowsAndMessaging::*;
@@ -79,6 +79,12 @@ fn on_normal_desktop() -> bool {
     }
 }
 
+/// Over Ghost Bot, whose buttons pause nothing. While the bot works in its main window, that is an app like any other.
+fn over_own(root: HWND) -> bool {
+    let hwnd = root.0 as isize;
+    own_pids().contains(&window::pid(root)) && !(hwnd == main_window() && hwnd == WORKS_IN.load(SeqCst))
+}
+
 /// `press` pauses the bot, `move` only makes it wait.
 fn person(kind: &str, own: bool) {
     USER_ACTIVE.store(true, SeqCst);
@@ -144,7 +150,7 @@ fn hear(ears: &mut Ears, code: u32, down: bool, who: Source, at_ms: u64) -> bool
     if who == Source::Physical && !repeat && ARMED.load(SeqCst) {
         // Ctrl, Alt and Shift alone may be the start of a shortcut: the bot waits, but is not paused.
         let modifier = matches!(code, 0x10..=0x12 | 0xA0..=0xA5);
-        person(if modifier { "move" } else { "press" }, own_pids().contains(&window::pid(unsafe { GetForegroundWindow() })));
+        person(if modifier { "move" } else { "press" }, over_own(unsafe { GetForegroundWindow() }));
     }
     false
 }
@@ -157,7 +163,7 @@ unsafe extern "system" fn on_mouse(code: i32, wparam: WPARAM, lparam: LPARAM) ->
             // The bot put the pointer somewhere else: the person's next move is measured from there.
             EARS.with_borrow_mut(|ears| ears.from = Some(m.pt));
         } else {
-            let own = || own_pids().contains(&window::pid(unsafe { GetAncestor(WindowFromPoint(m.pt), GA_ROOT) }));
+            let own = || over_own(unsafe { GetAncestor(WindowFromPoint(m.pt), GA_ROOT) });
             match wparam.0 as u32 {
                 WM_MOUSEMOVE => EARS.with_borrow_mut(|ears| {
                     // A desk that shakes is not a person.

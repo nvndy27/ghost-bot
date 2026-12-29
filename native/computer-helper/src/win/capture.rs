@@ -44,7 +44,8 @@ impl Capturer {
         let mut picture = Picture::blank(width as usize, height as usize);
         picture.stack(&self.one(hwnd)?, 0, 0);
         let target = window::allowed(hwnd)?;
-        if !target.shared_host {
+        // Ghost Bot's bar and its drawing are above its main window, and are not a part of it.
+        if !target.shared_host && !super::own_pids().contains(&target.pid) {
             let above: Vec<HWND> = window::stack().into_iter().take_while(|h| *h != hwnd)
                 .filter(|h| window::pid(*h) == target.pid && window::alive(*h).is_ok()).collect();
             for other in above.into_iter().rev().take(8) {

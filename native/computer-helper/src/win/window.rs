@@ -1,4 +1,4 @@
-use super::{fail, os, own_pids, Fail, Outcome};
+use super::{fail, main_window, os, own_pids, Fail, Outcome};
 use crate::guard::{Allowed, Hit};
 use serde::Serialize;
 use std::path::Path;
@@ -23,6 +23,8 @@ pub struct Info {
     title: String,
     elevated: bool,
     own: bool,
+    /// Ghost Bot's main window, which the bot may use.
+    ghost: bool,
 }
 
 pub fn pid(hwnd: HWND) -> u32 {
@@ -110,7 +112,12 @@ fn info(hwnd: HWND) -> Option<Info> {
     }
     let app = Path::new(&path.replace('\\', "/")).file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
     Some(Info { hwnd: hwnd.0 as isize, pid: own_pid, exe: path.to_lowercase(), app, title: title(hwnd), elevated: elevated(own_pid),
-        own: own_pids().contains(&own_pid) })
+        own: is_own(hwnd), ghost: hwnd.0 as isize == main_window() })
+}
+
+/// A window of Ghost Bot the bot may not use.
+fn is_own(hwnd: HWND) -> bool {
+    own_pids().contains(&pid(hwnd)) && hwnd.0 as isize != main_window()
 }
 
 fn is_app_window(hwnd: HWND) -> bool {
@@ -148,10 +155,10 @@ pub fn all() -> Vec<Info> {
 /// The app in front. When that is Ghost Bot's own bar, the app right behind it.
 pub fn front() -> Option<Info> {
     let front = unsafe { GetForegroundWindow() };
-    if !front.is_invalid() && !own_pids().contains(&pid(front)) && is_app_window(front) {
+    if !front.is_invalid() && !is_own(front) && is_app_window(front) {
         return info(front);
     }
-    stack().into_iter().find(|h| is_app_window(*h) && !title(*h).is_empty() && !own_pids().contains(&pid(*h))).and_then(info)
+    stack().into_iter().find(|h| is_app_window(*h) && !title(*h).is_empty() && !is_own(*h)).and_then(info)
 }
 
 pub fn alive(hwnd: HWND) -> Outcome<()> {

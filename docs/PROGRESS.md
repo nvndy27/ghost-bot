@@ -2,6 +2,12 @@
 
 Evidence for recent work, newest first. It says what was checked at the time, not how the app looks or should look now: that is [the design](DESIGN_SYSTEM.md). Entries for 0.2.42 and older are in [the 0.2.48 copy](https://github.com/nvndy27/ghost-bot/blob/v0.2.48/docs/PROGRESS.md).
 
+## A bot can use Ghost Bot's own window (#335), 2026-12-29
+
+- Asked for by the maintainer: until now the helper refused every window of Ghost Bot. Now it takes the number of the main window and allows that one only.
+- `guard.rs`: the main window when it is named, never another window of Ghost Bot, never by way of another app. `desktop-session.test.ts`: a card of its own even with All apps; terminals, Enter and "Create" ask. `person-only.test.ts`: what is refused while a bot is in that window, and what goes on working.
+- `native/computer-helper/e2e/run.ts` clicks a named Ghost Bot window on hosted Windows (CI job Computer helper). Not run yet with the built app and a model.
+
 ## Listening and speaking for calls (#335, section 5), 2026-12-29
 
 - Twelve Vietnamese sentences with English words in them, spoken by Supertonic 3, on 2 threads of a Linux computer: Whisper Turbo int8 kept the most English words (terminal, GitHub, pull request, build, email), 1.3 to 2 s each; Qwen3-ASR 0.6B 0.9 to 1.6 s with more mistakes; a Zipformer for Vietnamese 0.05 to 0.09 s and nearly no English. So Whisper writes what is sent and the Zipformer only the words shown meanwhile. Zipformer-30M is non-commercial (CC BY-NC-ND) and was left out.

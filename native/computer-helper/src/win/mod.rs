@@ -12,7 +12,7 @@ use base64::Engine;
 use serde_json::{json, Value};
 use std::collections::VecDeque;
 use std::io::{BufRead, Write};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::SeqCst};
+use std::sync::atomic::{AtomicBool, AtomicIsize, AtomicU64, Ordering::SeqCst};
 use std::sync::{mpsc, OnceLock};
 use windows::Win32::Foundation::HWND;
 use windows::Win32::System::Com::{CoInitializeEx, COINIT_MULTITHREADED};
@@ -25,6 +25,10 @@ static USER_ACTIVE: AtomicBool = AtomicBool::new(false);
 /// Between `resume` and a stop. Outside it nothing about the person's input is reported.
 static ARMED: AtomicBool = AtomicBool::new(false);
 static OWN_PIDS: OnceLock<Vec<u32>> = OnceLock::new();
+/// Ghost Bot's main window, the only one of its own the bot may use; 0 for none.
+static MAIN_WINDOW: AtomicIsize = AtomicIsize::new(0);
+/// The window of the last picture.
+static WORKS_IN: AtomicIsize = AtomicIsize::new(0);
 /// The running act already pressed something, so ending it early is not the same as never starting it.
 static STARTED: AtomicBool = AtomicBool::new(false);
 static OUT: OnceLock<mpsc::Sender<Value>> = OnceLock::new();
@@ -42,6 +46,9 @@ fn os(error: windows::core::Error) -> Fail {
 
 fn own_pids() -> &'static [u32] {
     OWN_PIDS.get().map_or(&[], Vec::as_slice)
+}
+fn main_window() -> isize {
+    MAIN_WINDOW.load(SeqCst)
 }
 fn send(value: Value) {
     if let Some(out) = OUT.get() {
@@ -99,6 +106,7 @@ impl Worker {
                 apps::open(app, epoch).map(|()| Value::Null)
             }
             Op::Capture { hwnd, longest } => {
+                WORKS_IN.store(hwnd, SeqCst);
                 let picture = self.capturer.app(HWND(hwnd as _))?.shrink(longest);
                 let (x, y, width, height) = window::bounds(HWND(hwnd as _))?;
                 self.next += 1;
@@ -171,7 +179,7 @@ impl Worker {
                 Some(place) => window::at(place),
                 None => window::typing_into(),
             };
-            guard::may_act(&hit, &target, own_pids()).map_err(|code| (code, String::new()))
+            guard::may_act(&hit, &target, own_pids(), main_window()).map_err(|code| (code, String::new()))
         };
         match act {
             Act::Click { right, double, .. } => input::click(places[0], right, double, &ready),
@@ -186,13 +194,14 @@ impl Worker {
     }
 }
 
-/// `ghost-computer-helper --own-pid 123`: windows of those processes can never be clicked or typed into.
+/// `ghost-computer-helper --own-pid 123 --main-window 456`: windows of those processes can never be clicked or typed into, except that one.
 pub fn run() -> i32 {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let mut own = vec![std::process::id()];
     for pair in args.chunks(2) {
-        match (pair[0].as_str(), pair.get(1).and_then(|v| v.parse().ok())) {
-            ("--own-pid", Some(pid)) => own.push(pid),
+        match (pair[0].as_str(), pair.get(1).and_then(|v| v.parse::<i64>().ok())) {
+            ("--own-pid", Some(pid)) => own.push(pid as u32),
+            ("--main-window", Some(hwnd)) => MAIN_WINDOW.store(hwnd as isize, SeqCst),
             _ => return 2,
         }
     }

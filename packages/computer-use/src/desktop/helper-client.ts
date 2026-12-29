@@ -11,7 +11,7 @@ export const PICTURE_EDGE = 1280
 const STEP_MS = 10_000
 
 const Window = z.object({ hwnd: z.number().int(), pid: z.number().int(), exe: z.string().min(1), app: z.string(), title: z.string(),
-  elevated: z.boolean(), own: z.boolean() })
+  elevated: z.boolean(), own: z.boolean(), ghost: z.boolean().default(false) })
 const App = z.object({ id: z.string().min(1).max(1000), name: z.string().min(1).max(200) })
 const Shot = z.object({ id: z.number().int(), hwnd: z.number().int(), width: z.number().int().positive(), height: z.number().int().positive(), png: z.string(),
   screen: z.object({ x: z.number(), y: z.number(), width: z.number().positive(), height: z.number().positive() }) })
@@ -32,8 +32,9 @@ interface Waiting { act: boolean; resolve: (value: unknown) => void; reject: (er
 export interface HelperOptions {
   command: string
   args?: string[]
-  /** Ghost Bot's own processes: their windows can never be clicked or typed into. */
+  /** Ghost Bot's own processes: their windows can never be clicked or typed into, except `mainWindow`. */
   ownPids: number[]
+  mainWindow?: number | undefined
   pictureEdge?: number
   onLine?: (line: Record<string, unknown>) => void
 }
@@ -50,7 +51,8 @@ export class HelperClient implements DesktopHelper {
 
   private constructor(options: HelperOptions) {
     this.edge = options.pictureEdge ?? PICTURE_EDGE
-    this.child = spawn(options.command, [...(options.args ?? []), ...options.ownPids.flatMap(pid => ['--own-pid', String(pid)])],
+    this.child = spawn(options.command, [...(options.args ?? []), ...options.ownPids.flatMap(pid => ['--own-pid', String(pid)]),
+      ...(options.mainWindow ? ['--main-window', String(options.mainWindow)] : [])],
       { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true, env: ownEnv() })
     this.child.stdin.on('error', () => {})
     this.child.stderr.resume()

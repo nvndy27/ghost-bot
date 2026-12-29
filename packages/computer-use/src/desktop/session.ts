@@ -37,7 +37,7 @@ export type Phase =
   | 'done' | 'stopped' | 'failed'
 const ENDED: Phase[] = ['done', 'stopped', 'failed']
 
-/** `guarded`: "All apps" does not include it, so the card does not offer that. */
+/** `guarded`: "All apps" does not include it (a password manager, or Ghost Bot itself), so the card does not offer that. */
 export interface AppRequest { id: string; app: string; exe: string; provider: Provider; guarded: boolean }
 export interface ApprovalRequest {
   id: string; app: string; summary: string; reason: string
@@ -56,6 +56,8 @@ export interface SessionView {
   app: string | null
   /** The window the bot works in and the bot's own pointer, where they were on the screen at the last picture. */
   window: Box | null; pointer: { x: number; y: number } | null
+  /** That window is Ghost Bot itself. */
+  ghost: boolean
   /** The bot's last short words, or why it ended. Plain text, never markup. */
   message: string
   appRequest: AppRequest | null; approval: ApprovalRequest | null; question: string | null; guide: Guide | null
@@ -157,7 +159,7 @@ export class DesktopSession {
   view(): SessionView {
     const { provider, modelId, label, most = 'act' } = this.model
     return { id: this.id, botId: this.options.botId, task: this.options.task, phase: this.phase, startedAt: this.startedAt, model: { provider, modelId, label, most },
-      app: this.window?.app ?? null, window: this.place, pointer: this.pointer, message: this.message, appRequest: this.appRequest, approval: this.approval,
+      app: this.window?.app ?? null, window: this.place, ghost: this.window?.ghost ?? false, pointer: this.pointer, message: this.message, appRequest: this.appRequest, approval: this.approval,
       question: this.question, guide: this.guide, steps: this.steps.map(step => ({ ...step })) }
   }
 
@@ -332,16 +334,16 @@ export class DesktopSession {
     this.wanted = front.exe
   }
 
-  private async askFor({ exe, app }: AppWindow): Promise<void> {
+  private async askFor({ exe, app, ghost }: AppWindow): Promise<void> {
     const provider = this.model.provider
-    this.appRequest = { id: randomUUID(), app, exe, provider, guarded: isGuarded(exe) }
+    this.appRequest = { id: randomUUID(), app, exe, provider, guarded: isGuarded(exe) || ghost === true }
     const reply = await this.wait('app') as { decision: AppDecision; level: GrantLevel; everyApp: boolean } | 'model'
     this.askAgainFor = null
     // The model changed while the card was open: ask again with the new receiver's name.
     if (reply === 'model' || provider !== this.model.provider) { this.wanted = exe; return }
     this.wanted = null
     if (reply.decision === 'not-now') {
-      if (!this.allowed(exe)) this.refusedApps.add(exe)
+      if (!this.allowed(exe, ghost)) this.refusedApps.add(exe)
       this.feedback = `The person did not allow ${app}. Go on without it, or finish and say what you could not do.`
       this.message = `${app} was not allowed.`
       return
@@ -435,11 +437,11 @@ export class DesktopSession {
   }
 
   private grantKey(exe: string): string { return `${this.model.provider}\n${exe}` }
-  private levelFor(window: AppWindow): GrantLevel | null { return this.allowed(window.exe) }
+  private levelFor(window: AppWindow): GrantLevel | null { return this.allowed(window.exe, window.ghost) }
   /** What was said about this app itself comes before "All apps". */
-  private allowed(exe: string): GrantLevel | null {
+  private allowed(exe: string, ghost = false): GrantLevel | null {
     const said = (key: string) => this.onceGrants.get(this.grantKey(key)) ?? this.options.grants.find({ botId: this.options.botId, exe: key, provider: this.model.provider })
-    const level = said(exe) ?? (isGuarded(exe) ? null : said(EVERY_APP))
+    const level = said(exe) ?? (ghost || isGuarded(exe) ? null : said(EVERY_APP))
     return level === 'act' && this.model.most === 'look' ? 'look' : level
   }
 
@@ -520,7 +522,7 @@ export class DesktopSession {
       .catch(error => { if (error instanceof Ended) throw error; return null })
     const element: ElementInfo | null = await inspect()
     const risk = assess(act, element, this.options.askLevel ?? 'every',
-      { exe: window.exe, line: this.line?.hwnd === window.hwnd ? this.line.text : null })
+      { exe: window.exe, ghost: window.ghost ?? false, line: this.line?.hwnd === window.hwnd ? this.line.text : null })
     if (risk.level === 'refuse') { this.feedback = `That was not run. ${risk.reason}`; return }
     const seen = this.interruptions
     if (risk.level !== 'free') {

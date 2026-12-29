@@ -51,6 +51,7 @@ test('Passwords, codes and cards are never typed; system keys are refused', () =
 const notes: AppWindow = { hwnd: 1, pid: 10, exe: 'c:\\notes.exe', app: 'Notes', title: 'n', elevated: false, own: false }
 const mail: AppWindow = { ...notes, hwnd: 2, pid: 20, exe: 'c:\\mail.exe', app: 'Mail', title: 'Letter to the doctor' }
 const terminal: AppWindow = { ...notes, hwnd: 3, pid: 30, exe: 'c:\\windowsterminal.exe', app: 'WindowsTerminal' }
+const ghost: AppWindow = { ...notes, hwnd: 5, pid: 50, exe: 'c:\\ghost bot.exe', app: 'Ghost Bot', title: 'Ghost Bot', ghost: true }
 const vault: AppWindow = { ...notes, hwnd: 4, pid: 40, exe: 'c:\\keepassxc.exe', app: 'KeePassXC' }
 
 class FakeHelper implements DesktopHelper {
@@ -75,7 +76,7 @@ class FakeHelper implements DesktopHelper {
     this.front = id === 'wt' ? terminal : mail
   }
   async focus(hwnd: number) {
-    const next = [notes, mail, terminal, vault].find(each => each.hwnd === hwnd)!
+    const next = [notes, mail, terminal, vault, ghost].find(each => each.hwnd === hwnd)!
     if (this.front && this.front.hwnd !== hwnd) this.others.push(this.front)
     this.others = this.others.filter(each => each.hwnd !== hwnd)
     this.front = next
@@ -465,4 +466,29 @@ test('Where a step happens decides too', () => {
   assert.equal(assess(act({ action: 'type', text: 'x', target: 'password', risky: false }), null, 'risky', at('cmd', '')).level, 'person')
   for (const safe of ['dir', 'ls -la', 'cd ..\\src', 'dir "C:\\Program Files"', 'git status', 'node --version']) assert.ok(onlyShows(safe), safe)
   for (const no of ['del a', 'dir & del a', 'ls; rm a', 'dir > a', 'ls $(rm a)', 'dir \\\\host\\share', 'ls //host/share', 'git diff --output=a', 'git branch new', 'cat .env', 'dir\ndel a']) assert.ok(!onlyShows(no), no)
+})
+
+test('Ghost Bot itself: its own card even with All apps, and its terminals, messages and changes ask', async () => {
+  const s = setup([look, click, done], { grants: { find: ({ exe }) => exe === '*' ? 'act' : null, save: () => {} } })
+  s.helper.front = ghost
+  const run = s.session.run()
+  await until(() => s.session.view().phase === 'app')
+  const { appRequest } = s.session.view()
+  assert.equal(appRequest!.guarded, true)
+  assert.equal(s.helper.pictures, 0)
+  assert.equal(s.session.decideApp(appRequest!.id, 'once', 'act', true), true)
+  await until(() => s.helper.acts.length === 1)
+  assert.equal(s.session.view().ghost, true)
+  await run
+
+  const place = { exe: ghost.exe, line: null, ghost: true }
+  const level = (command: object, element: ElementInfo | null) => assess(act(command), element, 'risky', place).level
+  assert.equal(level({ action: 'click', x: 1, y: 1, target: 'Files', risky: false }, button('Files')), 'free')
+  assert.equal(level({ action: 'type', text: 'hello', target: 'Message', risky: false }, button('Message Developer')), 'free')
+  assert.equal(level({ action: 'key', keys: 'enter', risky: false }, button('Message Developer')), 'ask')
+  assert.equal(level({ action: 'click', x: 1, y: 1, target: 'Create bot', risky: false }, button('Create bot')), 'ask')
+  // One key answers an agent's question there.
+  assert.equal(level({ action: 'type', text: '1', target: 'agent', risky: false }, button('Terminal input')), 'ask')
+  assert.equal(level({ action: 'key', keys: 'down', risky: false }, button('Terminal input')), 'ask')
+  assert.equal(level({ action: 'key', keys: 'down', risky: false }, null), 'ask')
 })

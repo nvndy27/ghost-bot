@@ -32,8 +32,8 @@ async function open(role: string, x: number, y: number, width: number, height: n
     }
     throw new Error(`${role} never said ${key}`)
   }
-  const { pid } = await next('ready', 60_000)
-  return { pid: pid as number, next, lines, close: () => { child.kill() }, ask: (op: string, key: string) => { line.write(op + '\n'); return next(key) }, tell: (op: string) => { line.write(op + '\n') } }
+  const { pid, hwnd } = await next('ready', 60_000)
+  return { pid: pid as number, hwnd: hwnd as number, next, lines, close: () => { child.kill() }, ask: (op: string, key: string) => { line.write(op + '\n'); return next(key) }, tell: (op: string) => { line.write(op + '\n') } }
 }
 
 function decode(png: Buffer) {
@@ -251,6 +251,22 @@ await check('lists a minimized window, and opens an app from the Start menu in f
   assert.equal(front?.app, session.view().app)
   if (front && front.hwnd !== window.hwnd) { save('opened', await helper.capture(front.hwnd)); try { process.kill(front.pid) } catch { /* shared host */ } }
   await helper.focus(window.hwnd); await wait(300)
+})
+
+await check('uses the main window of Ghost Bot when that is named, and nothing through it', async () => {
+  const other = await HelperClient.start({ command: resolve(process.argv[2]!), ownPids: [own.pid], mainWindow: own.hwnd })
+  try {
+    const main = (await other.windows()).find(w => w.hwnd === own.hwnd)
+    assert.ok(main?.ghost && !main.own, JSON.stringify(main))
+    await other.focus(own.hwnd)
+    assert.equal((await other.foreground())?.hwnd, own.hwnd)
+    const now = await other.resume()
+    const shot = await other.capture(own.hwnd); save('ghost', shot)
+    assert.equal(await code(other.act(click(40, 30), shot, now)), 'ok')
+    // From another app's picture the same place is still not that app's.
+    const behind = await other.capture(window.hwnd)
+    assert.equal(await code(other.act(click(40, behind.height - 30), behind, now)), 'own_window')
+  } finally { await other.close(); await helper.focus(window.hwnd); await wait(200) }
 })
 
 await check('lets go and leaves within a second when Ghost Bot is gone', async () => {
