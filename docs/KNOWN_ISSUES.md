@@ -1,8 +1,8 @@
 ## Computer use and calls (#335)
 
-- The Windows installer carries the helper, but no model has passed the measurement, so the Computer tab says Not available. For a try-out: start Ghost Bot with `GHOST_BOT_COMPUTER_UNMEASURED=1`; `GHOST_BOT_COMPUTER_HELPER` names another helper.
+- Only Claude Sonnet 5.6 and Gemini Helium passed the measurement and can be used. To try another model: start Ghost Bot with `GHOST_BOT_COMPUTER_UNMEASURED=1`; `GHOST_BOT_COMPUTER_HELPER` names another helper.
 - The bar has no phone button and Ctrl Alt G cannot be held for a call: the call has no interface yet. The panel shows no small picture of the app.
-- No real model has been measured. The picture connections were tried only with stand-in CLIs, and that Codex takes the settings which turn its tools off has not been seen with a real Codex.
+- The measurement uses drawn pictures, which are easier than real apps. Codex Luna answered 12 of 12 in the short run only; GPT-6.1 Terra was not measured.
 - Windows was tried only on a hosted computer: one screen, 100%, no Unikey and no other antivirus than Defender.
 - A program is known by its path, not its signature.
 - The call has no engine that listens or speaks yet.

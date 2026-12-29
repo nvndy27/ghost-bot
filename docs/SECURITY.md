@@ -80,7 +80,7 @@ Update: an installed build reads the public GitHub releases list of `nvndy27/gho
 
 ## Computer use on this computer, and calls (#335)
 
-- Off unless the desktop app names a helper program (Windows only) and the bot's model passed the click benchmark. No model is on that list yet, so nobody can start it in a release.
+- Off unless the desktop app names a helper program (Windows only) and the bot's model passed the click benchmark. On that list: Claude Sonnet 5.6 and Gemini Helium.
 - The bar and what is drawn over an app are windows of the same page with bridges of their own: the bar's has only Computer use, the overlay's can only receive. The main process checks the sender and the shape of every request. The mouse and the keyboard go through the overlay.
 - The daemon owns the task, the app permissions and the history. The model gets one picture and returns one JSON command. Claude runs without tools; Codex is read-only with its tools asked off; Antigravity is in plan mode. Any tool call ends the connection. Everything on the picture is data: a model reply that is not one of the ten commands does nothing.
 - A permission is for one bot, one program path and one provider, `look` or `act`, once or always. It is asked for before the first picture is sent. A read-only bot can only look. Program identity is its path for now, not its signature.

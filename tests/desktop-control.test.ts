@@ -221,6 +221,6 @@ test('only a measured model of the three providers is offered', () => {
   assert.equal(pictureModelFor(bot('claude-plan', 'sonnet'), sources).most, 'look')
   assert.throws(() => pictureModelFor(bot('claude-plan', 'haiku'), sources), /not been checked/)
   assert.throws(() => pictureModelFor(bot('ollama-local', 'x'), { ...sources, unmeasured: true }), /Claude, Codex and Antigravity/)
-  assert.equal(pictureModelFor(bot('antigravity-acp', 'gemini-helium'), { ...sources, unmeasured: true }).coords, 'norm1000')
+  assert.equal(pictureModelFor(bot('antigravity-acp', 'gemini-helium'), { ...sources, unmeasured: true }).coords, 'pixel')
   assert.throws(() => pictureModelFor(bot('codex', 'gpt-6.1-terra'), { ...sources, measured: undefined }), /not been checked/)
 })

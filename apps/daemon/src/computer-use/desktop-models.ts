@@ -10,7 +10,13 @@ import type { RuntimeRegistry } from '../runtime/registry.ts'
 /** What `scripts/computer-use-bench` measured: 90 of 100 or more clicks, 70 to 89 looks only, below that is left out.
  *  A model that is not listed is not offered. `modelId` is the id the bot saves. */
 export interface Measured { provider: Provider; modelId: string; coords: PictureModel['coords']; level: GrantLevel }
-export const MEASURED: Measured[] = []
+export const MEASURED: Measured[] = [
+  // 2026-12-29: 98 of 100 clicks, 20 of 20 "not there". The bot saves `sonnet`, which was Claude Sonnet 5.6 then.
+  { provider: 'claude', modelId: 'sonnet', coords: 'pixel', level: 'act' },
+  { provider: 'claude', modelId: 'claude-sonnet-5-6', coords: 'pixel', level: 'act' },
+  // 2026-12-29: 100 of 100, 20 of 20.
+  { provider: 'antigravity', modelId: 'gemini-helium', coords: 'pixel', level: 'act' },
+]
 
 const PROVIDERS: Record<string, Provider> = { 'claude-plan': 'claude', codex: 'codex', 'antigravity-acp': 'antigravity' }
 export const pictureProvider = (runtimeId: string): Provider | null => PROVIDERS[runtimeId] ?? null
@@ -36,7 +42,7 @@ export function pictureModelFor(bot: BotRecord, sources: PictureSources): Pictur
   const effort = 'low'
   return {
     provider, modelId: bot.modelId, label: bot.modelId,
-    coords: measured?.coords ?? (provider === 'antigravity' ? 'norm1000' : 'pixel'),
+    coords: measured?.coords ?? 'pixel',
     most: measured?.level ?? 'act',
     open: async () => {
       if (provider === 'antigravity') return sources.antigravity.openPictures(bot.modelId, effort)
