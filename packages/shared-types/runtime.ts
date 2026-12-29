@@ -31,7 +31,9 @@ export interface FileEdit { path: string; added?: number; removed?: number; dele
 export type EventPayload =
   | { type: 'message.delta'; text: string }
   /** A finished step says how it ended in `summary`; `output` is what it printed, or why it failed. */
-  | { type: 'tool.started' | 'tool.completed'; tool: string; callId: string; summary: string; output?: string; writtenPaths?: string[]; edits?: FileEdit[] }
+  | { type: 'tool.started' | 'tool.completed'; tool: string; callId: string; summary: string; output?: string; exitCode?: number; writtenPaths?: string[]; edits?: FileEdit[] }
+  /** The end of what a command has printed so far. Shown while it runs, never saved. */
+  | { type: 'tool.output'; callId: string; output: string }
   | { type: 'approval.requested'; approvalId: string; tool: string; argsHash: string; summary: string; expiresAt: string; turnId?: string }
   | { type: 'usage.updated'; usage: UsageSnapshot }
   | { type: 'artifact.created'; artifactId: string; name: string }

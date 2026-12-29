@@ -45,7 +45,10 @@
 
 ## Output of tool steps
 
-- Claude and Codex steps show what the CLI reports, at most the last 4,000 characters. The field that holds an Antigravity step's output was not confirmed with the real `agy`: a step without a known field shows no output.
+- Claude and Codex steps show what the CLI reports. Up to 36 KB of the end is saved for Open all; replies saved before this have the last 4,000 characters.
+- Only Codex tells what a command prints while it runs. For Claude and Antigravity the running card has the command and its time, no text. An exit code comes from Codex, and from Claude when its output starts with one.
+- The words for steps (`Read`, `Edited`, `Ran`) cover the tool names of Claude and Codex; those of Antigravity were not confirmed with the real `agy`, and an unknown tool keeps its name.
+- The field that holds an Antigravity step's output was not confirmed with the real `agy`: a step without a known field shows no output.
 - A group has New discussion in its header (since 0.2.56, #238), not New chat.
 
 ## Local Electron E2E failures on a shared desktop

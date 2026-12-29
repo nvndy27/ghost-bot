@@ -14,6 +14,12 @@
 
 - A PDF, Word, Excel or PowerPoint file opens from its card in the app you use for it.
 
+- What a command printed is a dark screen in a card, with Copy output and Send to terminal. A command that failed stands open in the reply with its exit code, and a long output opens whole beside the chat.
+
+- A command that runs longer than a second has its own card with its time and, for Codex, its last lines as they come.
+
+- When a terminal agent finishes, the chat shows a card, such as "Codex 4 finished", instead of a "Terminal result" line on your side. Terminal output sent with your message can be opened under it.
+
 - Your messages are neutral grey, chat text is one step larger, and a chat with one bot no longer repeats its name over every reply.
 
 - A bot moves only when it has something to say. Ready stands still and blinks; Thinking looks up; Working reads along a line; Needs you hops once and keeps its eyes wide; Done smiles for a moment; Problem sinks. All bots used to float the whole time.

@@ -816,6 +816,8 @@ export const RunRecordSchema = z.object({
   endedAt: z.string().nullable(),
   createdAt: z.string(),
   pendingApproval: PendingApprovalSchema.nullable(),
+  /** What its running commands have printed so far, by step id. */
+  liveOutput: z.record(z.string(), z.string()).optional(),
 })
 
 export type RunRecord = z.infer<typeof RunRecordSchema>

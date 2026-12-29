@@ -11,7 +11,7 @@ import type {
 import { hostCliEnv, ownGroup, silenceLimit, silenceMs, silentFor, stopCli, stopOnAbort } from '../host-cli.ts'
 import { activeAccountEnv } from '@ghost-bot/shared-types/accounts'
 import { completedFileWrites, patchCounts } from '../codex/file-writes.ts'
-import { toolOutput } from '@ghost-bot/shared-types/tool-result'
+import { TOOL_DETAIL_MAX, keptOutput } from '@ghost-bot/shared-types/tool-result'
 
 // Ghost Chat on the user's own Claude plan: it runs the unmodified, already signed-in `claude` binary in print
 // mode with only the tools of the chosen mode. Outside a project folder, Plan (read only) gets no tools. Ghost Bot never reads, stores or forwards the Claude.ai login.
@@ -123,6 +123,13 @@ function changedLines(result: unknown): { added?: number; removed?: number } {
   const { type, structuredPatch, content } = object(result)
   if (type === 'create' && typeof content === 'string') return { added: content ? content.replace(/\n$/, '').split('\n').length : 0, removed: 0 }
   return Array.isArray(structuredPatch) ? patchCounts(structuredPatch.flatMap(hunk => { const { lines } = object(hunk); return Array.isArray(lines) ? lines : [] })) : {}
+}
+
+/** Claude Code starts what a failed command printed with its exit code. */
+function exitCode(content: unknown): { exitCode?: number } {
+  const said = typeof content === 'string' ? content : object(Array.isArray(content) ? content[0] : null).text
+  const code = typeof said === 'string' ? /^Exit code (\d{1,9})\b/.exec(said)?.[1] : undefined
+  return code ? { exitCode: Number(code) } : {}
 }
 
 type Turn = { role: 'user' | 'assistant'; content: string }
@@ -394,13 +401,13 @@ export class ClaudePlanCliAdapter implements AgentRuntime {
               tools.set(part.id, String(part.name))
               if ((part.name === 'Edit' || part.name === 'Write') && typeof input.file_path === 'string') writes.set(part.id, input.file_path)
               yield emit({ type: 'tool.started', tool: String(part.name), callId: part.id,
-                summary: String(input.command ?? input.file_path ?? input.pattern ?? input.url ?? input.query ?? '').slice(0, 200) })
+                summary: String(input.command ?? input.file_path ?? input.pattern ?? input.url ?? input.query ?? '').slice(0, TOOL_DETAIL_MAX) })
             }
             if (part.type === 'tool_result' && typeof part.tool_use_id === 'string' && tools.has(part.tool_use_id)) {
               const written = part.is_error === true ? undefined : writes.get(part.tool_use_id)
               const writtenPaths = written ? completedFileWrites({ type: 'fileChange', status: 'completed', changes: [{ path: written, kind: { type: 'update' } }] }, cwd) : []
               yield emit({ type: 'tool.completed', tool: tools.get(part.tool_use_id)!, callId: part.tool_use_id, summary: part.is_error === true ? 'failed' : 'ok',
-                output: toolOutput(part.content), ...(writtenPaths.length ? { writtenPaths, edits: [{ path: resolvePath(cwd, writtenPaths[0]!), ...changedLines(msg.tool_use_result) }] } : {}) })
+                output: keptOutput(part.content), ...(part.is_error === true ? exitCode(part.content) : {}), ...(writtenPaths.length ? { writtenPaths, edits: [{ path: resolvePath(cwd, writtenPaths[0]!), ...changedLines(msg.tool_use_result) }] } : {}) })
             }
           }
         }

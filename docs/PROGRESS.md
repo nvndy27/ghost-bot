@@ -2,6 +2,13 @@
 
 Evidence for recent work, newest first. It says what was checked at the time, not how the app looks or should look now: that is [the design](DESIGN_SYSTEM.md). Entries for 0.2.42 and older are in [the 0.2.48 copy](https://github.com/nvndy27/ghost-bot/blob/v0.2.48/docs/PROGRESS.md).
 
+## Output of commands and terminals in the chat (#340), 2026-12-29
+
+- `tests/chat-terminal-output-electron.test.ts` (the built app on Linux, with a saved conversation put in its place): a running, a finished, a failed and a long command, Open all beside the chat, the card of a finished terminal, output sent with a typed message, dark and light. `tests/command-output.test.ts`, a running command in `codex-adapter` (a stand-in for Codex) and in `no-silent-end` (the daemon).
+- The offline tests were run in a container without Bubblewrap, the native terminal and a key store: the tests that failed there fail without this change too.
+- The name and form of `item/commandExecution/outputDelta` were read in Codex's generated protocol types, not seen from a real Codex.
+- Not run: Windows; a real Claude, Codex or Antigravity; Open terminal on a card with that terminal still open.
+
 ## Results in the chat (#340), 2026-12-29
 
 - `tests/chat-results-electron.test.ts` (the built app on Linux, with a saved conversation put in its place): file card, five files with one missing, picture, table saved as CSV, link rows, code, files changed, Open beside the chat, Preview and Source, dark and light. `tests/file-cards.test.ts` (5), three new tests in `tests/safe-markdown.test.ts`, more cases in `tests/file-preview.test.ts`.

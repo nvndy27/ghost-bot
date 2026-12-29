@@ -57,7 +57,7 @@ import type {
 } from '@ghost-bot/shared-types/ipc'
 import type { ProjectEntry } from '@ghost-bot/shared-types/project-registry'
 import type { PermissionMode } from '@ghost-bot/shared-types/runtime'
-import { toolEdits, toolResult } from '@ghost-bot/shared-types/tool-result'
+import { TOOL_DETAIL_MAX, toolEdits, toolResult } from '@ghost-bot/shared-types/tool-result'
 import { PanelRight, X } from 'lucide-react'
 import { BotEditorModal } from './components/BotEditorModal.tsx'
 import { ICON_SIZE, ICON_STROKE, IconButton } from './components/IconButton.tsx'
@@ -770,6 +770,14 @@ export function App({
         }
 
         wrote ||= collectedEvents.some((evt) => evt.type === 'message.delta' || evt.type === 'tool.started')
+        const live = latestRun.liveOutput
+        if (live) setMessagesBySession((prev) => {
+          const list = prev[sessionId] ?? []
+          const fresh = (tool: ToolStep) => tool.status === 'running' && live[tool.id] !== undefined && live[tool.id] !== tool.live
+          const target = list.find((m) => m.role === 'assistant' && m.tools?.some(fresh))
+          if (target?.role !== 'assistant') return prev
+          return { ...prev, [sessionId]: list.map((m) => m === target ? { ...target, tools: target.tools!.map((tool) => fresh(tool) ? { ...tool, live: live[tool.id]! } : tool) } : m) }
+        })
         if (collectedEvents.length > 0) {
           runSeqCursorRef.current.set(run.id, afterSeq)
           setSessionStats(prev => {
@@ -802,16 +810,16 @@ export function App({
               } else if (evt.type === 'tool.started') {
                 const toolId = String(evt.payload.toolCallId ?? `tool-${evt.seq}`)
                 const label = String(evt.payload.toolName ?? 'Simulated tool')
-                const detail = typeof evt.payload.summary === 'string' && evt.payload.summary.trim() ? evt.payload.summary.trim().slice(0, 200) : undefined
+                const detail = typeof evt.payload.summary === 'string' && evt.payload.summary.trim() ? evt.payload.summary.trim().slice(0, TOOL_DETAIL_MAX) : undefined
                 if (!nextTools.some((t) => t.id === toolId)) {
                   nextTools.push({ id: toolId, label, status: 'running', ...(detail ? { detail } : {}), at: nextText.length, startedAt: evt.timestamp })
                 }
               } else if (evt.type === 'tool.completed') {
                 const toolId = String(evt.payload.toolCallId ?? '')
-                const { failed, output } = toolResult(evt.payload)
+                const { failed, output, exitCode, more } = toolResult(evt.payload)
                 const edits = toolEdits(evt.payload.edits)
                 nextTools = nextTools.map((t) =>
-                  t.id === toolId ? { ...t, status: failed ? 'failed' as const : 'done' as const, ...(output ? { output } : {}), ...(edits.length ? { edits } : {}), endedAt: evt.timestamp } : t,
+                  t.id === toolId ? { ...t, live: undefined, status: failed ? 'failed' as const : 'done' as const, ...(output ? { output } : {}), ...(exitCode !== undefined ? { exitCode } : {}), ...(more ? { more: { runId: run.id, seq: evt.seq, ...more } } : {}), ...(edits.length ? { edits } : {}), endedAt: evt.timestamp } : t,
                 )
               } else if (evt.type === 'approval.requested') {
                 const appId = String(evt.payload.approvalId ?? 'approval')
@@ -2705,7 +2713,7 @@ export function App({
       const now = new Date().toISOString()
       shownIn = targetSessionId
       setMessagesBySession((prev) => ({ ...prev, [targetSessionId]: [...(prev[targetSessionId] ?? []),
-        { id: `${pendingId}-user`, role: 'user', text: text.split(TERMINAL_MARK)[0]!, timestamp: 'Just now', createdAt: now },
+        { id: `${pendingId}-user`, role: 'user', text, timestamp: 'Just now', createdAt: now },
         { id: `${pendingId}-reply`, role: 'assistant', text: '', streaming: true, sending: true, timestamp: 'Just now', createdAt: now }] }))
       const started = await bridge.startRun({
         sessionId: targetSessionId,

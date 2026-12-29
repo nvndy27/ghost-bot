@@ -32,6 +32,12 @@ export interface ToolStep {
   detail?: string
   /** What it returned, or why it failed. */
   output?: string
+  /** How a command ended, when the provider says so. */
+  exitCode?: number
+  /** `output` is only the end: the saved event that holds more of it, and how many lines; `cut` when the start is not saved at all. */
+  more?: { runId: string; seq: number; lines: number; cut?: boolean }
+  /** What a command that still runs has printed so far. */
+  live?: string
   /** How much of the reply's text came before this step; old replies have none of these three. */
   at?: number
   startedAt?: string

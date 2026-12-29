@@ -7,11 +7,11 @@ import { requestWorkspace } from '../workspace/workspaceEvents.ts'
 import { ICON_SIZE, ICON_STROKE } from './IconButton.tsx'
 
 /** Copy, always there. It says so when it worked, and when it did not. */
-export function CopyButton({ text, label = 'Copy' }: { text: string; label?: string }) {
+export function CopyButton({ text, label = 'Copy' }: { text: string | (() => Promise<string>); label?: string }) {
   const [state, setState] = useState<'idle' | 'copied' | 'failed'>('idle')
   const Icon = state === 'copied' ? Check : Copy
   const say = (next: 'copied' | 'failed') => { setState(next); setTimeout(() => setState('idle'), 2000) }
-  return <button type="button" className="gb-md-copy" onClick={() => void navigator.clipboard.writeText(text).then(() => say('copied'), () => say('failed'))}>
+  return <button type="button" className="gb-md-copy" onClick={() => void Promise.resolve(typeof text === 'string' ? text : text()).then(all => navigator.clipboard.writeText(all)).then(() => say('copied'), () => say('failed'))}>
     <Icon size={ICON_SIZE.xs} strokeWidth={ICON_STROKE} aria-hidden="true" />{state === 'copied' ? 'Copied' : state === 'failed' ? 'Not copied' : label}</button>
 }
 

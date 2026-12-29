@@ -13,6 +13,7 @@ Updated 2026-12-25 for 0.2.56 (#236 the new layout, #238 discussions and pull re
 | 4 | Merge `fix/claude-task-notice` (Claude takes a left-over background notice for the reply). The branch is not on `origin` or on the Fedora machine; it is probably still on the Windows one. | Merged into `main` with its test. | Push the branch |
 
 - [#340](https://github.com/nvndy27/ghost-bot/issues/340) results in the chat: try it on Windows with a real reply from Claude, Codex and Antigravity. Look there at the line counts of Claude and Codex edits, and at a PDF and a Word file opened in their app.
+- [#340](https://github.com/nvndy27/ghost-bot/issues/340) output of commands in the chat: with a real Codex, watch a command that runs longer than a second and see that its lines appear; with Claude and Codex, let a test fail and look at the exit code; send a prompt to a terminal and look at the card when it is done.
 
 ## Overnight track (#259)
 

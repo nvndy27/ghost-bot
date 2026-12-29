@@ -1,5 +1,6 @@
 /** What Ghost Chat may do with the Ghost Terminal panes: read their recent output and paste a command (never run it). */
 import { maskSecrets } from '@ghost-bot/shared-types/tool-result'
+import { AUTO_REPORT, TERMINAL_MARK } from '../state/terminalMessage.ts'
 import type { Terminal } from '@xterm/xterm'
 import type { AgentCli } from '@ghost-bot/shared-types/project-registry'
 import { hasBox, waitingFor } from './terminalQuestion.ts'
@@ -334,8 +335,7 @@ export function watchBusy(watcher: () => void): () => void {
   return () => { watchers.delete(watcher) }
 }
 
-/** Marks the terminal output that travels with a chat message, so the bubble can fold it away. */
-export const TERMINAL_MARK = '\n\n[Ghost Terminal · '
+export { TERMINAL_MARK }
 
 /** Whether a message speaks of a terminal or an agent that runs in one. The app decides this for each message: told only
  *  the rule, Codex went on handing its own work to the terminal it had just sent a prompt to. */
@@ -380,7 +380,7 @@ export function terminalReport(label: string, output: string, prompt: string, cl
   const seen = forBot(output).slice(-6000).replace(/```/g, "'''")
   // Without the prompt a result that came after the next message was taken for that one's, and an edited prompt for a mistake.
   const asked = maskSecrets(prompt.length > 600 ? prompt.slice(0, 600) + ' …' : prompt).split('\n').map(line => '> ' + line).join('\n')
-  return 'Automatic message from Ghost Bot: ' + label + (closed ? ' was closed before the app saw it finish this prompt' : ' finished this prompt') + ', as the user sent it:\n' + asked +
+  return AUTO_REPORT + label + (closed ? ' was closed before the app saw it finish this prompt' : ' finished this prompt') + ', as the user sent it:\n' + asked +
     (closed ? '\nDo not take it for done: say what can be seen, and that the rest is not known.' : '\nCheck its result and tell me.') +
     ' An earlier or later prompt has a result of its own.' + TERMINAL_MARK + label + ']\n--- ' + label + ' ---\n```\n' + seen + '\n```'
 }

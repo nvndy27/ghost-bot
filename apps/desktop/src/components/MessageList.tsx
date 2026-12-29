@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { AlertCircle, Bookmark, BookmarkCheck, Check, ChevronRight, Copy, Loader2, Minus, ShieldCheck, Square } from 'lucide-react'
+import { AlertCircle, Bookmark, BookmarkCheck, Check, ChevronRight, Copy, FileText, Loader2, Minus, ShieldCheck, Square, X } from 'lucide-react'
 import type {
   ChatMessage,
   PendingApproval,
@@ -19,10 +19,12 @@ import { editedFiles } from '../state/fileCards.ts'
 import { followsEnd } from '../state/followEnd.ts'
 import { elapsed, errorText } from '../state/userText.ts'
 import { continueText, errorUnder, lineText, noAnswer, replyParts, shownSteps, stopWhy, withoutCancelled, type Ended } from '../state/stepGroups.ts'
-import { TERMINAL_MARK } from '../workspace/terminalLink.ts'
+import { commandText, failedCommand, isCommand, stepOutput, stepTime, stepWord } from '../state/commandOutput.ts'
+import { terminalMessage } from '../state/terminalMessage.ts'
+import { CommandCard, SentOutput, TerminalReport } from './CommandCard.tsx'
 
-/** How the app starts the message it sends when a terminal agent finishes. */
-const AUTO_REPORT = 'Automatic message from Ghost Bot: '
+/** Steps on a file have its icon. */
+const FILE_STEPS = new Set(['Read', 'Edited', 'Wrote'])
 
 function dayLabel(at: string | undefined): string {
   if (!at) return ''
@@ -33,17 +35,10 @@ function dayLabel(at: string | undefined): string {
 }
 
 export function UserMessage({ text, time }: { text: string; time?: string }) {
-  const at = text.lastIndexOf(TERMINAL_MARK)
-  if (at < 0) return <div className="gb-user-bubble" title={time}>{text}</div>
-  const attached = text.slice(at + TERMINAL_MARK.length)
-  const end = attached.indexOf(']\n')
-  const label = attached.slice(0, end)
-  // A result the app sent back is one line until opened.
-  if (text.startsWith(AUTO_REPORT)) return <details className="gb-terminal-result" title={time}>
-    <summary>Terminal result: {label}</summary><pre>{attached.slice(end + 2)}</pre>
-  </details>
-  // Terminal context the app added to a typed message stays out of the conversation.
-  return <div className="gb-user-bubble" title={[time, `Sent with recent output of ${label}`].filter(Boolean).join(' · ')}>{text.slice(0, at)}</div>
+  const message = terminalMessage(text)
+  if (message.kind === 'report') return <TerminalReport report={message} time={time} />
+  // Terminal output the app added to a typed message is one quiet line under it, until opened.
+  return <><div className="gb-user-bubble" title={time}>{message.text}</div>{message.kind === 'sent' && <SentOutput panes={message.panes} />}</>
 }
 
 /** Time to work through waiting text, and the slowest pace, in characters per second. */
@@ -124,24 +119,28 @@ export function CopyMessage({ text }: { text: string }) {
 }
 
 function ToolRow({ step, open }: { step: ToolStep; open?: boolean }) {
+  const command = isCommand(step)
+  const detail = step.detail && (command ? commandText(step.detail) : step.detail)
+  const { text: output } = stepOutput(step)
+  const Icon = step.status === 'stopped' ? Minus : step.status === 'failed' ? X : step.status === 'running' ? Loader2 : FILE_STEPS.has(stepWord(step)) ? FileText : Check
+  const time = stepTime(step)
   const head = <>
-    <span className={step.status === 'done' ? 'gb-tool-dot-done' : 'gb-tool-dot-running'} aria-hidden="true" style={{ display: 'inline-flex', alignItems: 'center' }}>
-      {step.status === 'done' ? <Check size={ICON_SIZE.xs} strokeWidth={2.2} />
-        : step.status === 'stopped' ? <Minus size={ICON_SIZE.xs} strokeWidth={ICON_STROKE} />
-        : step.status === 'failed' ? <AlertCircle size={ICON_SIZE.xs} strokeWidth={ICON_STROKE} style={{ color: 'var(--gb-danger)' }} />
-          : <Loader2 size={ICON_SIZE.xs} strokeWidth={ICON_STROKE} className="gb-spin" />}
+    <span className="gb-tool-icon" data-status={step.status} data-file={Icon === FileText || undefined} aria-hidden="true">
+      <Icon size={ICON_SIZE.xs} strokeWidth={ICON_STROKE} className={Icon === Loader2 ? 'gb-spin' : undefined} /></span>
+    <span className="gb-tool-label" title={step.label}>{stepWord(step)}</span>
+    {detail && <code className="gb-tool-detail" title={detail}>{detail}</code>}
+    <span className="gb-tool-end">
+      {step.status === 'failed' && <span className="gb-tool-failed">failed</span>}
+      {step.status === 'stopped' && <span>no result</span>}
+      {time && <span>{time}</span>}
+      <ChevronRight size={ICON_SIZE.xs} strokeWidth={ICON_STROKE} className="gb-tool-open" data-none={!output || undefined} aria-hidden="true" />
     </span>
-    <span className="gb-tool-label" title={step.label}>{step.label}</span>
-    {step.detail && <code className="gb-tool-detail" title={step.detail}>{step.detail}</code>}
-    {step.status === 'failed' && <span className="gb-tool-failed">failed</span>}
-    {step.status === 'stopped' && <span className="gb-muted">no result</span>}
-    {step.output && <ChevronRight size={ICON_SIZE.xs} strokeWidth={ICON_STROKE} className="gb-tool-open" aria-hidden="true" />}
   </>
   // A step that returned something opens to show it; the first failure is open when the list opens.
-  return step.output
+  return output
     ? <details className="gb-tool-row gb-tool-row-open" open={open || undefined}>
         <summary>{head}</summary>
-        <pre className="gb-tool-output">{step.output}</pre>
+        <CommandCard step={step} inList />
       </details>
     : <div className="gb-tool-row" tabIndex={-1}>{head}</div>
 }
@@ -176,8 +175,13 @@ function stepKeys(event: React.KeyboardEvent<HTMLElement>) {
   rows[Math.max(0, Math.min(rows.length - 1, next))]?.focus()
 }
 
-/** The steps the bot ran between two pieces of its text: one grey line that opens to them. `status` replaces the sentence while it waits (approval, reconnecting). */
-export function StepLine({ steps, live, end, by, status }: { steps: ToolStep[]; live?: boolean; end?: string; by?: 'you'; status?: string }) {
+/** A command has its own card once it has run this long; one that ends at once never flashes. */
+const CARD_AFTER_MS = 1000
+const hasCard = (step: ToolStep, now: number) => step.status === 'running' && isCommand(step) && now - Date.parse(step.startedAt ?? '') >= CARD_AFTER_MS
+
+/** `carded`: the failed step that stands open in the reply already. `keep`: the bot's face stands on this line.
+ *  The steps the bot ran between two pieces of its text: one grey line that opens to them. `status` replaces the sentence while it waits (approval, reconnecting). */
+export function StepLine({ steps, live, end, by, status, carded, keep }: { carded?: string | undefined; keep?: boolean; steps: ToolStep[]; live?: boolean; end?: string; by?: 'you'; status?: string }) {
   const [open, setOpen] = useState(false)
   const [all, setAll] = useState(false)
   const [now, setNow] = useState(Date.now)
@@ -188,9 +192,11 @@ export function StepLine({ steps, live, end, by, status }: { steps: ToolStep[]; 
     const timer = setInterval(() => setNow(Date.now()), 1000)
     return () => clearInterval(timer)
   }, [running])
-  const [lead, facts] = status ? [status] : lineText(steps, { now: running ? now : undefined, end, by })
+  const [lead, facts] = status ? [status] : lineText(steps, { now: running ? now : undefined, end, by, card: hasCard(steps.filter(step => step.status === 'running').at(-1) ?? steps[0]!, now) })
   const failed = steps.find(step => step.status === 'failed')?.id
   const Icon = running || status ? Loader2 : by === 'you' ? Square : Check
+  // Its card says all of it.
+  if (running && !status && !keep && !open && steps.length === 1 && hasCard(steps[0]!, now)) return null
   return <div className="gb-step-line" onKeyDown={event => {
     if (event.key !== 'Escape' || !open) return
     event.stopPropagation()
@@ -204,10 +210,20 @@ export function StepLine({ steps, live, end, by, status }: { steps: ToolStep[]; 
       <ChevronRight size={ICON_SIZE.xs} strokeWidth={ICON_STROKE} className="gb-step-line-chevron" aria-hidden="true" />
     </button>
     {open && <div className="gb-step-line-body" onKeyDown={stepKeys}>
-      {shownSteps(steps, all).map(step => <ToolRow key={step.id} step={step} open={step.id === failed} />)}
+      {shownSteps(steps, all).map(step => <ToolRow key={step.id} step={step} open={step.id === failed && failed !== carded} />)}
       {!all && steps.length > 10 && <button type="button" className="gb-step-line-more" onClick={() => setAll(true)}>Show all {steps.length}</button>}
     </div>}
   </div>
+}
+
+/** A command at work: what it is, for how long, and the end of what it has printed when the provider tells. */
+function RunningCommand({ step }: { step: ToolStep }) {
+  const [now, setNow] = useState(Date.now)
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 1000)
+    return () => clearInterval(timer)
+  }, [])
+  return hasCard(step, now) ? <CommandCard step={step} now={now} /> : null
 }
 
 /** The turn ended before the bot gave its answer and nobody pressed Stop: where it stopped, why (from saved data only), and Continue. */
@@ -253,8 +269,12 @@ export function ReplyParts({ text, steps, streaming, end, by, status, since, err
   const waits = streaming && !(last && 'steps' in last && last.steps.some(step => step.status === 'running')) && (!last || 'steps' in last || Boolean(status))
   const progress = waits && <RunProgress since={last && 'steps' in last ? last.steps.at(-1)?.endedAt ?? since : since} stopping={status === 'Stopping…'} sending={status === 'Sending…'}
     reconnecting={status && status !== 'Stopping…' && status !== 'Sending…' ? status : undefined} waitingFor={undefined} />
-  const line = (part: { steps: ToolStep[] }, index: number) => <StepLine key={`s${index}`} steps={part.steps} live={streaming && part === last} end={part === last ? end : undefined} by={part === last ? by : undefined}
+  const line = (part: { steps: ToolStep[] }, index: number) => <StepLine key={`s${index}`} steps={part.steps} live={streaming && part === last} end={part === last ? end : undefined} by={part === last ? by : undefined} carded={broken?.id} keep={index === 0 && Boolean(head)}
         status={streaming && part === last && part.steps.some(step => step.status === 'running') ? status : undefined} />
+  // The commands of a group with a card of their own: those running now, or the one that failed.
+  const broken = streaming ? undefined : failedCommand(steps)
+  const cards = (part: { steps: ToolStep[] }, index: number) => part.steps.map(step => streaming && part === last && !status && step.status === 'running' && isCommand(step) ? <RunningCommand key={step.id} step={step} />
+    : step.id === broken?.id ? <CommandCard key={`${index}:${step.id}`} step={step} /> : null)
   const first = parts[0]
   const lead = head ? first && 'steps' in first ? line(first, 0) : !first && progress ? progress : null : null
   const made = streaming ? [] : editedFiles(steps)
@@ -264,7 +284,7 @@ export function ReplyParts({ text, steps, streaming, end, by, status, since, err
   return <>
     {head && <div className="gb-assistant-author">{head}{lead ?? (time && <small className="gb-muted">{time}</small>)}</div>}
     {parts.map((part, index) => 'steps' in part
-      ? lead && index === 0 ? null : line(part, index)
+      ? <Fragment key={`s${index}`}>{lead && index === 0 ? null : line(part, index)}{cards(part, index)}</Fragment>
       : <ReplyText key={`t${index}`} text={part.text} streaming={streaming && part === last} />)}
     {!streaming && by === 'you' && !(last && 'steps' in last) && <div className="gb-step-line"><span className="gb-step-line-head">
       <Square size={ICON_SIZE.xs} strokeWidth={ICON_STROKE} aria-hidden="true" /><span className="gb-step-line-text">Stopped by you</span></span></div>}
@@ -503,7 +523,8 @@ export function MessageList({
               ? <div className="gb-timestamp">{day}</div> : null
             if (msg.role === 'user') {
               // Attached terminal output is not part of the note.
-              const said = msg.text.split(TERMINAL_MARK)[0]!.trim()
+              const message = terminalMessage(msg.text)
+              const said = message.kind === 'report' ? '' : message.text.trim()
               return <Fragment key={msg.id}>{heading}<div className="gb-user-turn" data-search-message-id={msg.id} data-search-reply-index="">
                 {msg.steered && <small className="gb-muted">Added while working</small>}
                 {msg.files && <AttachmentList files={msg.files} />}<UserMessage text={msg.text} time={msg.timestamp} />

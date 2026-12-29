@@ -62,6 +62,16 @@ rl.on('line', (line) => {
       notify('item/completed', undefined, file('no-turn'));
       notify('item/completed', turnId, file('written'));
       process.stdout.write(JSON.stringify({ method: 'turn/completed', params: { threadId: 'thr-1', turn: { id: turnId, status: 'completed' } } }) + '\\n');
+    } else if (msg.params.input[0].text === 'live-output') {
+      const say = (method, more) => process.stdout.write(JSON.stringify({ method, params: { threadId: 'thr-1', turnId, ...more } }) + '\\n');
+      const item = { id: 'c1', type: 'commandExecution', command: 'pnpm test' };
+      say('item/started', { item });
+      for (const delta of ['RUN a\\n', 'one\\n', 'half a li']) say('item/commandExecution/outputDelta', { itemId: 'c1', delta });
+      setTimeout(() => say('item/commandExecution/outputDelta', { itemId: 'c1', delta: 'ne\\nlate' }), 100);
+      setTimeout(() => {
+        say('item/completed', { item: { ...item, status: 'failed', exitCode: 1, aggregatedOutput: 'RUN a\\none\\nhalf a line\\nlate' } });
+        say('turn/completed', { turn: { id: turnId, status: 'completed' } });
+      }, 800);
     } else if (msg.params.input[0].text === 'slow-cancel') {
       process.stdout.write(JSON.stringify({ method: 'item/agentMessage/delta', params: { threadId: 'thr-1', turnId, itemId: 'i1', delta: 'part1' } }) + '\\n');
     } else {
@@ -209,6 +219,18 @@ test('only a completed structured edit for the active Codex turn supplies writer
   assert.deepEqual(events.flatMap(e => e.type === 'tool.completed' ? e.edits ?? [] : []), [{ path: join(profileDir, 'written.ts'), added: 2, removed: 1 }, { path: join(profileDir, 'new.ts'), added: 2, removed: 0 },
     { path: join(profileDir, 'moved.ts') }, { path: join(profileDir, 'gone.ts'), added: 0, removed: 1, deleted: true }])
   assert.equal(events.some(e => JSON.stringify(e).includes('never store me')), false)
+})
+
+test('a running command tells what it has printed, in whole lines, and its exit code when it ends', async () => {
+  const profileDir = await mkdtemp(join(tmpdir(), 'ghost-bot-test-prof-'))
+  const adapter = new CodexAppServerAdapter({ profileDir, command: process.execPath, args: ['-e', mockServerScript], permissionEvidence: verifiedEvidence })
+  try {
+    const session = await adapter.createSession({ agentId: 'a', accountId: 'local', modelId: 'fixture', permission: 'ask-approval', workspace: profileDir, instructions: '' })
+    const events: AgentEvent[] = []
+    for await (const event of adapter.run({ runId: 'live-output', session, text: 'live-output' })) events.push(event)
+    assert.deepEqual(events.flatMap(e => e.type === 'tool.output' ? [[e.callId, e.output]] : []), [['c1', 'RUN a\none'], ['c1', 'RUN a\none\nhalf a line']])
+    assert.deepEqual(events.flatMap(e => e.type === 'tool.completed' ? [[e.summary, e.exitCode]] : []), [['failed', 1]])
+  } finally { await adapter.close(); await rm(profileDir, { recursive: true, force: true }) }
 })
 
 test('blocks silent API key fallback in subscription-first auth status', async () => {

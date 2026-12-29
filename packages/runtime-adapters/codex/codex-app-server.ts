@@ -6,7 +6,7 @@ import { join, resolve } from 'node:path'
 import { normalizeCodexModel } from '../../shared-types/discovery.ts'
 import { canEnablePermission } from '../../shared-types/permissions.ts'
 import { locateWindowsCli, windowsHostEnv } from '@ghost-bot/shared-types/windows-tools'
-import { toolOutput } from '@ghost-bot/shared-types/tool-result'
+import { TOOL_OUTPUT_MAX, keptOutput, toolOutput } from '@ghost-bot/shared-types/tool-result'
 import type { RuntimePermissionEvidence } from '../../shared-types/permissions.ts'
 import type {
   AgentEvent,
@@ -58,6 +58,8 @@ export interface CodexAccountSummary {
  * Items Codex reports that are not a tool: every turn starts with the prompt itself (`userMessage`), and most think
  * before they write. Anything else, also a kind of item this version does not know, counts as a tool.
  */
+/** How often a running command's output is told. */
+const LIVE_OUTPUT_MS = 500
 const NOT_TOOLS = new Set(['userMessage', 'agentMessage', 'reasoning', 'plan', 'hookPrompt', 'contextCompaction',
   'enteredReviewMode', 'exitedReviewMode'])
 
@@ -82,6 +84,8 @@ interface ActiveRun {
   needsParagraphBreak: boolean
   /** The agentMessage item the last text belonged to. */
   writingItemId?: string | undefined
+  /** What each running command has printed, and when it was last told. */
+  printed?: Map<string, { text: string; told: number; timer?: ReturnType<typeof setTimeout> }>
   /** Reconnects Codex reported for this turn (`error` with `willRetry: true`). */
   reconnects?: number
 }
@@ -847,6 +851,23 @@ export class CodexAppServerAdapter implements AgentRuntime {
         }
         break
       }
+      case 'item/commandExecution/outputDelta': {
+        if (typeof p.itemId !== 'string' || typeof p.delta !== 'string') break
+        const callId = p.itemId, printed = (active.printed ??= new Map())
+        const command = printed.get(callId) ?? { text: '', told: 0 }
+        printed.set(callId, command)
+        command.text = (command.text + p.delta).slice(-4 * TOOL_OUTPUT_MAX)
+        if (command.timer) break
+        command.timer = setTimeout(() => {
+          delete command.timer
+          command.told = Date.now()
+          // Whole lines only: a key cut in half would not be recognised and hidden.
+          const output = toolOutput(command.text.slice(0, command.text.lastIndexOf('\n') + 1))
+          if (output && !active.done && printed.get(callId) === command) this.pushEvent(active, { type: 'tool.output', callId, output })
+        }, Math.max(0, command.told + LIVE_OUTPUT_MS - Date.now()))
+        command.timer.unref?.()
+        break
+      }
       case 'item/started':
       case 'item/completed': {
         if (active.sawTextDelta) {
@@ -860,15 +881,18 @@ export class CodexAppServerAdapter implements AgentRuntime {
           this.pushEvent(active, { type: 'tool.started', tool: item.type, callId, summary: typeof item.command === 'string' ? item.command : item.type })
           break
         }
+        clearTimeout(active.printed?.get(callId)?.timer)
+        active.printed?.delete(callId)
         const error = item.error && typeof item.error === 'object' ? (item.error as { message?: unknown }).message : item.error
         const result = item.result && typeof item.result === 'object' ? (item.result as { content?: unknown }).content : item.result
-        const output = toolOutput(item.aggregatedOutput) ?? toolOutput(error) ?? toolOutput(result)
+        const output = keptOutput(item.aggregatedOutput) ?? keptOutput(error) ?? keptOutput(result)
         const failed = item.status === 'failed' || item.status === 'declined' || (typeof item.exitCode === 'number' && item.exitCode !== 0)
         const own = notifTurnId !== null && notifTurnId === active.turnId, workspace = this.sessionConfig.get(active.threadId)?.workspace ?? ''
         const writtenPaths = own ? completedFileWrites(item, workspace) : []
         const edits = own ? completedFileEdits(item, workspace) : []
         this.pushEvent(active, { type: 'tool.completed', tool: item.type, callId, summary: failed ? 'failed' : 'ok',
           ...(!failed && writtenPaths.length ? { writtenPaths } : {}), ...(!failed && edits.length ? { edits } : {}),
+          ...(typeof item.exitCode === 'number' ? { exitCode: item.exitCode } : {}),
           output: output ?? (failed && typeof item.exitCode === 'number' ? `Exit code ${item.exitCode}` : item.status === 'declined' ? 'Not allowed.' : undefined) })
         break
       }
