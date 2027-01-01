@@ -147,7 +147,7 @@ jobs:
           PYTHON
       - name: Publish desktop fixture screenshots (A1A2A3A4A5A6)
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ghost-bot-ui-A1A2A3A4A5A6-${{ github.sha }}
           path: |
@@ -277,7 +277,7 @@ jobs:
           xvfb-run -a -s '-screen 0 1600x1200x24' dbus-run-session -- node scripts/verify-installed-upgrade.mjs "${images[0]}" "$RUNNER_TEMP/ghost-upgrade-linux/upgrade-0257.json"
       - name: Publish Linux installed upgrade proof (not a release asset)
         if: ${{ !cancelled() && inputs.release_upgrade }}
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: upgrade-linux-${{ github.sha }}
           path: ${{ runner.temp }}/ghost-upgrade-linux
@@ -293,7 +293,7 @@ jobs:
           test "${#images[@]}" -eq 1
           sha256sum "${rpms[0]}" "${images[0]}" latest-linux.yml > SHA256SUMS.release.txt
           sha256sum --check --strict SHA256SUMS.release.txt
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ghost-bot-linux-x64
           path: |
@@ -365,7 +365,7 @@ jobs:
             "$digest  $file"
           }
           $releaseSums | Set-Content -Path "$folder/SHA256SUMS.release.txt" -Encoding ascii
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}
         with:
           name: windows-screenshots
@@ -373,13 +373,13 @@ jobs:
           retention-days: 7
       - name: Publish Windows installed upgrade proof (not a release asset)
         if: ${{ !cancelled() && inputs.release_upgrade }}
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: upgrade-windows-${{ github.sha }}
           path: ${{ runner.temp }}/ghost-upgrade-windows
           if-no-files-found: error
       - name: Keep tested installer as a workflow artifact (no release)
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ghost-bot-windows-x64
           path: |
